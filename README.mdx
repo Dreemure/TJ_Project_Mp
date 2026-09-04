@@ -1,0 +1,49 @@
+# 天玑学堂
+
+自实现黑马的天机学堂小程序，基于 uniHelper、Vite、Pinia 和 u-viewPro 构建，vite-plugin-uni-pages提供基于文件系统的路由。
+
+## 技术栈
+
+| 类型       | 技术                                                        |
+| :--------- | :---------------------------------------------------------- |
+| 前端框架   | uniHelper、TypeScript、Vite                                     |
+| 路由与状态 | vite-plugin-uni-pages、Pinia、Pinia Persisted State、dayjs     |
+| UI 与交互  | PrimeVue、GSAP、VueHooks Plus、scss                         |
+| 网络请求   | uni-network、qs、Httptransport                                    |
+| 安全相关   | SHA3、ECDSA、JWT                                            |
+| 工程化     | ESLint、unocss、github actions |
+
+## 功能模块
+
+### 小程序页面
+
+| 模块 | 说明               |
+| :--- | :----------------- |
+| 首页 | 专业推荐等内容展示 |
+
+## 目录结构
+
+```txt
+src
+├── assets              # 全局样式与静态资源
+├── pages               # 页面组件
+│   └── index.vue       # 小程序首页
+├── request             # 接口请求封装
+├── router              # 路由配置
+├── stores              # Pinia 状态管理
+├── utils               # 通用工具函数
+├── App.vue
+└── main.ts
+```
+
+## 常用命令
+
+```bash
+pnpm install
+pnpm dev
+pnpm build
+pnpm test:unit
+pnpm test:e2e
+pnpm lint
+```
+

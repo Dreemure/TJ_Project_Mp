@@ -1,0 +1,75 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+// ---------- 主色 ----------
+$primary-50: #eff6ff;
+$primary-100: #dbeafe;
+$primary-200: #bfdbfe;
+$primary-300: #93c5fd;
+$primary-400: #60a5fa;
+$primary-500: #3b82f6;
+$primary-600: #2563eb;
+$primary-700: #1d4ed8;
+$primary-800: #1e40af;
+$primary-900: #1e3a8a;
+$primary-950: #172554;
+
+$primary-color: $primary-600;
+$primary-hover: $primary-700;
+$primary-active: $primary-800;
+
+// ---------- 语义色 ----------
+$success-50: #ecfdf5;
+$success-100: #d1fae5;
+$success-500: #22c55e;
+$success-600: #16a34a;
+$success-color: $success-600;
+
+$info-50: #eff6ff;
+$info-100: #dbeafe;
+$info-500: #3b82f6;
+$info-600: #2563eb;
+$info-color: $info-600;
+
+$warning-50: #fffbeb;
+$warning-100: #fef3c7;
+$warning-500: #f59e0b;
+$warning-600: #d97706;
+$warning-color: $warning-500;
+
+$danger-50: #fef2f2;
+$danger-100: #fecaca;
+$danger-500: #ef4444;
+$danger-600: #dc2626;
+$danger-color: $danger-600;
+
+// ---------- 中性色 ----------
+$surface-0: #ffffff;
+$surface-50: #f8fafc;
+$surface-100: #f1f5f9;
+$surface-200: #e2e8f0;
+$surface-300: #cbd5e1;
+$surface-400: #94a3b8;
+$surface-500: #64748b;
+$surface-600: #475569;
+$surface-700: #334155;
+$surface-800: #1e293b;
+$surface-900: #0f172a;
+$surface-950: #020617;
+
+$text-color: $surface-800;
+$text-secondary: $surface-500;
+$text-muted: $surface-400;
+$bg-body: $surface-50;
+$bg-card: $surface-0;
+$border-default: $surface-200;
+
+// ---------- 扩展色 ----------
+$orange-500: #f97316;
+$pink-500: #ec4899;
+$purple-500: #8b5cf6;
+$cyan-500: #06b6d4;
+$teal-500: #14b8a6;
