@@ -4,6 +4,8 @@ import uViewPro from 'uview-pro'
 import { createSSRApp } from 'vue'
 
 import App from './App.vue'
+
+import 'virtual:uno.css'
 import './assets/base.scss'
 
 export function createApp() {

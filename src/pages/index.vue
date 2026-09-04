@@ -5,6 +5,6 @@
   <view class="index" />
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 
 </style>

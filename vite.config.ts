@@ -1,28 +1,29 @@
 import { fileURLToPath, URL } from 'node:url'
 
-import { defineConfig } from 'vite'
+import ComponentPlaceholder from '@binbinji/vite-plugin-component-placeholder'
+import Uni from '@uni-helper/plugin-uni'
 import Components from '@uni-helper/vite-plugin-uni-components'
-import { uViewProResolver } from '@uni-helper/vite-plugin-uni-components/resolvers'
-import { ZPagingResolver } from '@uni-helper/vite-plugin-uni-components/resolvers'
-import UniPages from '@uni-helper/vite-plugin-uni-pages'
+import { uViewProResolver, ZPagingResolver } from '@uni-helper/vite-plugin-uni-components/resolvers'
+import UniLayouts from '@uni-helper/vite-plugin-uni-layouts'
 import UniManifest from '@uni-helper/vite-plugin-uni-manifest'
+import UniPages from '@uni-helper/vite-plugin-uni-pages'
 import UniPlatform from '@uni-helper/vite-plugin-uni-platform'
 import UniRoot from '@uni-ku/root'
-import ComponentPlaceholder from '@binbinji/vite-plugin-component-placeholder'
-import UniLayouts from '@uni-helper/vite-plugin-uni-layouts'
-import Uni from '@uni-helper/plugin-uni'
+import UnoCSS from 'unocss/vite'
+import { defineConfig } from 'vite'
 
 export default defineConfig({
   resolve: {
     alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url))
-    }
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
   },
   plugins: [
+    UnoCSS(),
     // https://uni-helper.js.org/vite-plugin-uni-components
     Components({
       dts: true,
-      resolvers: [ZPagingResolver(), uViewProResolver()]
+      resolvers: [ZPagingResolver(), uViewProResolver()],
     }),
     // https://uni-helper.js.org/vite-plugin-uni-pages
     UniPages(),
@@ -40,21 +41,19 @@ export default defineConfig({
     Uni(),
   ],
   build: {
-    target: "es6",
-    cssTarget: "chrome61"
+    target: 'es6',
+    cssTarget: 'chrome61',
   },
   optimizeDeps: {
     exclude: [
-      "vue-demi"
-    ]
+      'vue-demi',
+    ],
   },
   css: {
     preprocessorOptions: {
       scss: {
-        additionalData: "@import \"uview-pro/theme.scss\";"
-      }
-    }
-  }  
+        additionalData: '@import "uview-pro/theme.scss";',
+      },
+    },
+  },
 })
-
-

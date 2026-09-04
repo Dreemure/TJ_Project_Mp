@@ -6,7 +6,7 @@
     "backgroundTextStyle": "@bgTxtStyle",
     "navigationBarBackgroundColor": "#000000",
     "navigationBarTextStyle": "@navTxtStyle",
-    "navigationBarTitleText": "Uni Creator",
+    "navigationBarTitleText": "天机学堂",
     "navigationStyle": "custom"
   },
   "pages": [
