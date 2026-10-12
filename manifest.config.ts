@@ -1,9 +1,15 @@
 import { defineManifestConfig } from '@uni-helper/vite-plugin-uni-manifest'
 
 export default defineManifestConfig({
-  'name': '',
+  // ⚠️ 这两个字段脚手架留成了空串，会让打包出来的应用没有名字、也无法真机调试。
+  //    · name  —— 应用名（小程序"关于"页、App 桌面图标下方显示的就是它）
+  //    · appid —— **微信小程序的 AppID**，必须换成你自己的（微信公众平台 → 开发设置）。
+  //      留空时微信开发者工具只能用「测试号」打开，**真机预览与上传都会失败**。
+  //      这里刻意留空而不是填一个假的：假 AppID 会让人以为配好了，
+  //      结果卡在"上传失败"，且报错完全指不到这里。请在本地填成自己的。
+  'name': '天机学堂',
   'appid': '',
-  'description': '',
+  'description': '天机学堂学生端小程序',
   'versionName': '1.0.0',
   'versionCode': '100',
   'transformPx': false,

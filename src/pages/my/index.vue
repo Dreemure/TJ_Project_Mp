@@ -1,0 +1,250 @@
+<script setup lang="ts">
+/**
+ * 「我的」页（tabBar 第二项）。
+ *
+ * 结构：用户信息卡 → 我的学习（数据概览）→ 功能列表 → 退出登录。
+ *
+ * <h3>关于登录态</h3>
+ * 小程序端**尚未接入登录**（`stores/user.ts` 已存在但还没有换取 code2session 的后端接口）。
+ * 所以这里按"未登录 / 已登录"两种状态渲染：
+ *   - 未登录：头像与昵称显示占位，点击跳登录（接口就绪后接上）；
+ *   - 已登录：读 `userStore` 展示真实信息。
+ * 这样接口一接上就能直接出内容，不用回头改模板。
+ */
+import { computed } from 'vue'
+
+import { useUserStore } from '@/stores/user'
+
+const userStore = useUserStore()
+
+/** 是否已登录：统一用 store 的 `isLoggedIn`，不在页面里各自判断 token */
+const isLoggedIn = computed<boolean>(() => userStore.isLoggedIn)
+
+const displayName = computed<string>(() => userStore.userInfo?.name || '未登录')
+const displayDesc = computed<string>(() =>
+  isLoggedIn.value ? userStore.userInfo?.roleName || '学员' : '点击登录，同步学习记录',
+)
+
+/** 学习数据概览。TODO 接口：`GET /learning/v2/user/statistics` 之类的统计接口 */
+interface StatItem {
+  label: string
+  value: number
+}
+
+const stats: StatItem[] = [
+  { label: '在学课程', value: 0 },
+  { label: '已学完', value: 0 },
+  { label: '学习时长(时)', value: 0 },
+]
+
+/** 功能列表。`url` 为空表示目标页面还没做，点击会给出明确提示而不是静默无反应 */
+interface MenuItem {
+  key: string
+  label: string
+  url?: string
+}
+
+const menuItems: MenuItem[] = [
+  { key: 'course', label: '我的课程', url: '/pages/course/list' },
+  { key: 'order', label: '我的订单' },
+  { key: 'note', label: '我的笔记' },
+  { key: 'qa', label: '我的问答' },
+  { key: 'setting', label: '设置' },
+  { key: 'about', label: '关于我们' },
+]
+
+function handleLogin(): void {
+  // TODO 接登录页：uni.navigateTo({ url: '/pages/login/index' })
+  uni.showToast({ title: '登录功能待接入', icon: 'none' })
+}
+
+function handleMenu(item: MenuItem): void {
+  if (item.url) {
+    uni.navigateTo({ url: item.url })
+    return
+  }
+  // 明确告知"还没做"，而不是点了没反应 —— 后者会让人以为点击失效
+  uni.showToast({ title: `${item.label} 待接入`, icon: 'none' })
+}
+
+function handleUserTap(): void {
+  if (!isLoggedIn.value)
+    handleLogin()
+}
+</script>
+
+<template>
+  <view class="page">
+    <NavBar title="我的" :show-back="false" />
+
+    <!-- 用户信息卡：未登录时整块可点，登录后点击进个人资料 -->
+    <view class="profile" hover-class="profile--active" @click="handleUserTap">
+      <view class="profile__avatar">
+        <!-- 有头像就用真实图片，否则用一个 CSS 首字头像（不引占位图资源） -->
+        <image
+          v-if="isLoggedIn && userStore.userInfo?.icon"
+          class="profile__avatar-img"
+          :src="userStore.userInfo.icon"
+          mode="aspectFill"
+        />
+        <text v-else class="profile__avatar-text">{{ displayName.slice(0, 1) }}</text>
+      </view>
+      <view class="profile__info">
+        <text class="profile__name">{{ displayName }}</text>
+        <text class="profile__desc">{{ displayDesc }}</text>
+      </view>
+    </view>
+
+    <!-- 学习数据概览 -->
+    <view class="section card">
+      <view class="stats">
+        <view v-for="item in stats" :key="item.label" class="stats__item">
+          <text class="stats__value">{{ item.value }}</text>
+          <text class="stats__label">{{ item.label }}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- 功能列表 -->
+    <view class="section card">
+      <view
+        v-for="(item, index) in menuItems"
+        :key="item.key"
+        class="menu"
+        :class="{ 'menu--first': index === 0 }"
+        hover-class="menu--active"
+        @click="handleMenu(item)"
+      >
+        <text class="menu__label">{{ item.label }}</text>
+        <!-- 右箭头用纯 CSS 画（旋转的两边框），不引图标字体 -->
+        <view class="menu__arrow" />
+      </view>
+    </view>
+
+    <view class="safe-bottom" />
+  </view>
+</template>
+
+<style lang="scss" scoped>
+.section {
+  margin: 24rpx;
+}
+
+/* ---- 用户信息卡 ---- */
+.profile {
+  display: flex;
+  align-items: center;
+  padding: 48rpx 32rpx 40rpx;
+
+  &--active {
+    opacity: 0.85;
+  }
+}
+
+.profile__avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 120rpx;
+  height: 120rpx;
+  margin-right: 24rpx;
+  overflow: hidden;
+  background-color: var(--color-main);
+  border-radius: 50%;
+}
+
+.profile__avatar-img {
+  width: 100%;
+  height: 100%;
+}
+
+.profile__avatar-text {
+  font-size: 48rpx;
+  font-weight: 600;
+  color: #fff;
+}
+
+.profile__info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.profile__name {
+  overflow: hidden;
+  font-size: 36rpx;
+  font-weight: 600;
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile__desc {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--color-text-3);
+}
+
+/* ---- 数据概览 ---- */
+.stats {
+  display: flex;
+  padding: 32rpx 0;
+}
+
+.stats__item {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+}
+
+.stats__value {
+  font-size: 40rpx;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.stats__label {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--color-text-3);
+}
+
+/* ---- 功能列表 ---- */
+.menu {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 100rpx;
+  padding: 0 24rpx;
+  border-top: 1rpx solid var(--color-border);
+
+  &--first {
+    border-top: none;
+  }
+
+  &--active {
+    background-color: var(--color-surface-2);
+  }
+}
+
+.menu__label {
+  font-size: 30rpx;
+  color: var(--color-text);
+}
+
+/* 右箭头：一个带两边框的方块旋转 45°，与 NavBar 的返回箭头同一手法 */
+.menu__arrow {
+  width: 16rpx;
+  height: 16rpx;
+  border-top: 3rpx solid var(--color-text-4);
+  border-right: 3rpx solid var(--color-text-4);
+  transform: rotate(45deg);
+}
+
+.safe-bottom {
+  height: calc(40rpx + env(safe-area-inset-bottom));
+}
+</style>

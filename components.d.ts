@@ -7,12 +7,6 @@ export {}
 
 declare module 'vue' {
   export interface GlobalComponents {
-    AppFooter: typeof import('./src/components/AppFooter.vue')['default']
-    AppLogos: typeof import('./src/components/AppLogos.vue')['default']
-    InputEntry: typeof import('./src/components/InputEntry.vue')['default']
-    UButton: typeof import('uview-pro/components/u-button/u-button.vue')['default']
-    UIcon: typeof import('uview-pro/components/u-icon/u-icon.vue')['default']
-    UMask: typeof import('uview-pro/components/u-mask/u-mask.vue')['default']
-    UPopup: typeof import('uview-pro/components/u-popup/u-popup.vue')['default']
+    NavBar: typeof import('./src/components/NavBar.vue')['default']
   }
 }

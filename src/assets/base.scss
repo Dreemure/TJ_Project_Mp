@@ -1,75 +1,155 @@
-* {
-  margin: 0;
-  padding: 0;
+/**
+ * 全局基础样式（学生端小程序）。
+ *
+ * 三层分工（与 `TJ_Project_Protal`、`TJ_Project_Admin` 保持一致）：
+ *   1. `:root` 设计令牌 —— CSS 变量，唯一事实来源，供 UnoCSS 与组件共用；
+ *   2. reset 与少量语义类（小程序没有浏览器 UA 样式，reset 只做必要几条）；
+ *   3. 组件自身样式写在各自的 `<style lang="scss" scoped>`。
+ *
+ * ⚠️ 这个文件早前只有一堆 SCSS 变量（`$primary-600` 之类），但那些变量
+ * **只有在被 `@use` 的文件里才可见** —— `main.ts` 直接 `import` 它时什么都不会生效，
+ * 等于这 75 行样式全是死代码；而且取值是一套与本站无关的 Tailwind 蓝。
+ * 现已改成 CSS 变量 + 本站品牌色。
+ *
+ * 小程序端的注意点（与 H5 不同，改动时留意）：
+ *   - `rpx` 是小程序的自适应单位（750rpx = 屏幕宽度），间距/字号优先用它；
+ *   - `:root` 在部分小程序端不生效，所以变量同时挂到 `page`（小程序的根节点）上；
+ *   - `position: fixed` 在小程序里兼容良好，自绘导航栏正是靠它。
+ */
+
+/* ============================================================
+   设计令牌
+   ============================================================ */
+:root,
+page {
+  /* ---- 主色（与学生端门户/后台同一套：蓝为主色，暖橙为强调色）---- */
+  --color-main: #2080f7;
+  --color-hover: #519fff;
+  --color-active: #1c55cf;
+  --color-accent: #ff734f;
+  --color-accent-hover: #f16440;
+
+  /* ---- 状态色 ---- */
+  --color-success: #27ba9b;
+  --color-warning: #e19a30;
+  --color-error: #ff4c4c;
+
+  /* ---- 背景 / 分割线 ---- */
+  --color-bg: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-surface-2: #f7f8fa;
+  --color-border: #ebedf0;
+
+  /* ---- 文字层级 ---- */
+  --color-text: #19232b;
+  --color-text-2: #666666;
+  --color-text-3: #999999;
+  --color-text-4: #c0c4cc;
+
+  /* ---- 尺寸 ---- */
+  --navbar-height: 44px;
+  --tabbar-height: 50px;
+  --radius-sm: 6rpx;
+  --radius: 12rpx;
+  --radius-lg: 20rpx;
+  --gap: 24rpx;
+}
+
+/* ============================================================
+   reset（小程序没有 UA 默认样式，只处理真正需要的）
+   ============================================================ */
+
+/*
+  ⚠️⚠️ 这一段 `page { background-color; color }` **依赖样式加载顺序**，改动前先读这里。
+
+  uview-pro 也定义了同权重的 `page` 规则（`App.vue` 里 `@import "uview-pro/index.scss"`）：
+      page { background-color: var(--u-bg-color); color: var(--u-main-color); }
+  它把全局底色设成 uview 的浅灰、文字设成 uview 的主色 —— 与本站品牌色不是一套。
+
+  两条规则**选择器完全相同、没有权重差**，唯一决定胜负的就是**谁在后**。
+  实测 `app.wxss` 里的顺序是：
+      uview 变量(15) → uview page 规则(154) → 我的令牌(50125) → 我的 page 规则(50126)
+  我的在后面，所以生效。这个顺序来自导入链：
+      `App.vue` 的 <style>（uview）  →  `main.ts` 的 `./assets/base.scss`（本文件）
+  **只要 base.scss 一直由 main.ts 导入、且排在 App.vue 之后，就是安全的。**
+
+  ⚠️ 如果哪天有人把本文件改成在 `App.vue` 的 <style> 里 `@import`（看起来更"集中"），
+     顺序就会反过来，**整站的背景色和文字色会悄悄变回 uview 的灰**，
+     而且不会有任何报错 —— 这种问题极难排查。所以：**不要移动这个导入**。
+
+  也不要试图用 `!important` 解决：小程序的 `!important` 支持在不同基础库上不一致，
+  为了一个能靠顺序稳定解决的事引入它，反而增加不确定性。
+*/
+page {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-size: 28rpx;
+  line-height: 1.5;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', Helvetica, Arial,
+    sans-serif;
+}
+
+view,
+text,
+image,
+scroll-view,
+swiper,
+swiper-item,
+button,
+input {
   box-sizing: border-box;
 }
 
-// ---------- 主色 ----------
-$primary-50: #eff6ff;
-$primary-100: #dbeafe;
-$primary-200: #bfdbfe;
-$primary-300: #93c5fd;
-$primary-400: #60a5fa;
-$primary-500: #3b82f6;
-$primary-600: #2563eb;
-$primary-700: #1d4ed8;
-$primary-800: #1e40af;
-$primary-900: #1e3a8a;
-$primary-950: #172554;
+image {
+  /* 小程序里 image 有默认尺寸（320x240），必须显式控制，否则会撑破布局 */
+  display: block;
+  max-width: 100%;
+}
 
-$primary-color: $primary-600;
-$primary-hover: $primary-700;
-$primary-active: $primary-800;
+/* 去掉小程序 button 的默认边框与背景，避免自绘按钮时到处写 !important */
+button {
+  padding: 0;
+  margin: 0;
+  background-color: transparent;
+  font-size: inherit;
 
-// ---------- 语义色 ----------
-$success-50: #ecfdf5;
-$success-100: #d1fae5;
-$success-500: #22c55e;
-$success-600: #16a34a;
-$success-color: $success-600;
+  &::after {
+    border: none;
+  }
+}
 
-$info-50: #eff6ff;
-$info-100: #dbeafe;
-$info-500: #3b82f6;
-$info-600: #2563eb;
-$info-color: $info-600;
+/* ============================================================
+   语义类：跨页面复用的少量组合，其余一律走 UnoCSS 工具类
+   ============================================================ */
+.page {
+  min-height: 100vh;
+  background-color: var(--color-bg);
+}
 
-$warning-50: #fffbeb;
-$warning-100: #fef3c7;
-$warning-500: #f59e0b;
-$warning-600: #d97706;
-$warning-color: $warning-500;
+/* 卡片：小程序里到处是"白底圆角块"，固化下来避免每页重复写 4 个类 */
+.card {
+  background-color: var(--color-surface);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
 
-$danger-50: #fef2f2;
-$danger-100: #fecaca;
-$danger-500: #ef4444;
-$danger-600: #dc2626;
-$danger-color: $danger-600;
+/* 单行 / 两行截断（小程序里 text 溢出必须显式处理） */
+.ellipsis {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 
-// ---------- 中性色 ----------
-$surface-0: #ffffff;
-$surface-50: #f8fafc;
-$surface-100: #f1f5f9;
-$surface-200: #e2e8f0;
-$surface-300: #cbd5e1;
-$surface-400: #94a3b8;
-$surface-500: #64748b;
-$surface-600: #475569;
-$surface-700: #334155;
-$surface-800: #1e293b;
-$surface-900: #0f172a;
-$surface-950: #020617;
+.ellipsis-2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
 
-$text-color: $surface-800;
-$text-secondary: $surface-500;
-$text-muted: $surface-400;
-$bg-body: $surface-50;
-$bg-card: $surface-0;
-$border-default: $surface-200;
-
-// ---------- 扩展色 ----------
-$orange-500: #f97316;
-$pink-500: #ec4899;
-$purple-500: #8b5cf6;
-$cyan-500: #06b6d4;
-$teal-500: #14b8a6;
+/* 分割线：小程序里 1px 会因 dpr 变成细线，用 rpx 更稳定 */
+.divider {
+  height: 1rpx;
+  background-color: var(--color-border);
+}
