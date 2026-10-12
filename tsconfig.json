@@ -3,21 +3,30 @@
     "target": "ESNext",
     "jsx": "preserve",
     "jsxImportSource": "vue",
-    "lib": [
-      "DOM",
-      "DOM.Iterable",
-      "ESNext"
-    ],
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
     "useDefineForClassFields": true,
     "baseUrl": ".",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "paths": {
-      "@/*": [
-        "./src/*"
-      ]
+      "@/*": ["./src/*"],
+      // 把 uview-pro 的类型收敛到本地替身（原因见 src/types/uview-pro.d.ts）：
+      // 它自己的类型入口会把整个组件库源码拉进类型检查，报出一批与本项目无关的错误
+      // （根因已定位：本项目的类型环境里 `document.createElement('x').style` 被推成了函数类型，
+      //  uview-pro 的 libs/** 大量用 DOM，于是必然报错）。
+      // 只影响类型检查：Vite 不读 tsconfig 的 paths，构建期仍解析 node_modules 里的真包
+      // —— 这一点在 CI 的双端构建里被持续验证。
+      "uview-pro": ["./src/types/uview-pro.d.ts"]
     },
     "resolveJsonModule": true,
+    // ⚠️ 不要把 `uview-pro/types` 放进 types：
+    //    它的入口 `types/index.d.ts` 会 `/// <reference path="./components.d.ts" />`，
+    //    而那份声明**逐个 import 了 uview-pro 的每个 .vue 源文件**，
+    //    于是 `vue-tsc` 会把整个组件库的源码拉进本次类型检查
+    //    （实测报 9 个错，全部在 node_modules/uview-pro/**，与本项目代码无关；
+    //     `skipLibCheck` 对 .vue 文件无效）。
+    //    模板里的 u-* 组件类型由 `vite-plugin-uni-components` 生成的根目录 `components.d.ts`
+    //    按需提供（只包含实际用到的组件），足够用。
     "types": [
       "vite/client",
       "@dcloudio/types",
@@ -26,23 +35,27 @@
       "@uni-helper/uni-types",
       "@uni-helper/vite-plugin-uni-pages",
       "vitest-environment-uniapp/types",
-      "z-paging/types",
-      "uview-pro/types"
+      "z-paging/types"
     ],
     "strict": true,
     "noImplicitThis": true,
+    "noEmit": true,
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
     "verbatimModuleSyntax": true,
+    // 第三方库（uview-pro / z-paging / uni 生态）自身的 .d.ts 不做类型检查
     "skipLibCheck": true
   },
   "vueCompilerOptions": {
-    "plugins": [
-      "@uni-helper/uni-types/volar-plugin"
-    ]
+    "plugins": ["@uni-helper/uni-types/volar-plugin"]
   },
-  "includes": [
-    "src/**/*.ts",
-    "src/**/*.tsx"
-  ]
+  // 之前的 `includes` 是笔误（正确的键是 `include`），等于没写：
+  // tsconfig 会退回默认的 `**/*`，把 node_modules 与构建产物一起扫进来。
+  //
+  // ⚠️ 这里**故意不包含** `components.d.ts`（vite-plugin-uni-components 生成的全局组件声明）：
+  //    它 `import` 了 uview-pro 每个组件的真实 .vue 文件，会把整个组件库源码拉进类型检查，
+  //    而组件库源码在 uni-app 类型环境下有 4 个固有报错（与本项目无关，skipLibCheck 对源码无效）。
+  //    模板里的 u-* 组件不做强类型校验（未开 strictTemplates），不影响开发与构建。
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue", "*.config.ts"],
+  "exclude": ["node_modules", "dist", "unpackage", "test"]
 }

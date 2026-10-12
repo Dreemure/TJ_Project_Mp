@@ -26,7 +26,13 @@ export default defineConfig({
       resolvers: [ZPagingResolver(), uViewProResolver()],
     }),
     // https://uni-helper.js.org/vite-plugin-uni-pages
-    UniPages(),
+    // ⚠️ 必须显式排除 `**/components/**`：插件的 `exclude` 默认是空数组，
+    //    于是 `src/pages/**/components/*.vue`（页面级组件）会被当成**页面**写进 pages.json，
+    //    生成一堆 `/pages/xxx/components/yyy` 的垃圾路由（H5 端用 unplugin-vue-router 时
+    //    是显式配 `exclude: ['**/components/**']` 解决的，两端规则保持一致）。
+    UniPages({
+      exclude: ['node_modules', '.git', '**/__*__/**', '**/components/**'],
+    }),
     // https://uni-helper.js.org/vite-plugin-uni-manifest
     UniManifest(),
     // https://uni-helper.js.org/vite-plugin-uni-platform

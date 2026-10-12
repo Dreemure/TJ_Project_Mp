@@ -1,0 +1,166 @@
+# 持续集成：Lint / 类型 → 单测 → 双端构建（H5 + 微信小程序）→ 依赖安全
+#
+# 设计要点（与用户端/管理端保持一致，逐条说明「为什么」）：
+#   1. `permissions` 显式降到只读：GitHub 对 `GITHUB_TOKEN` 的默认权限随仓库设置而变，
+#      不写就可能拿到可写的 token。CI 只需要读代码。
+#   2. setup 收在 `.github/actions/setup` 里，避免复制粘贴导致的不一致。
+#   3. 每个 job 都有 `timeout-minutes`：默认 360 分钟，一个卡死的 job 能白烧 6 小时额度。
+#   4. `concurrency` 取消同分支的旧运行。
+#   5. `ci-ok` 是**聚合门禁**：分支保护只需要勾这一个 check。
+#   6. 依赖安全做成**独立 job 且不阻断**：上游刚爆漏洞导致的红与本次改动无关。
+#
+# 本项目的两条**平台特有**门禁，是别的工程没有的：
+#   - `build` 必须**双端都过**：`h5` 与 `mp-weixin` 的条件编译（`#ifdef MP-WEIXIN`）走的是不同分支，
+#     只构建一端会漏掉另一端才会暴露的错误（这是 uni-app 项目最常见的"本地好好的、发版就崩"）；
+#   - 小程序的产物校验不能只看"构建成功"：主包必须 ≤ 2MB（微信硬性限制），
+#     所以这里额外断言 `app.json` 存在并打印主包体积。
+#
+# 说明：小程序**不能**在 CI 里做端到端测试（需要微信开发者工具 + 已登录的测试号），
+#      所以本项目不做 e2e job；交互回归放在真机调试清单里（见 README）。
+
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22'
+  PNPM_VERSION: 12.10.1
+
+jobs:
+  quality:
+    name: 代码质量（Lint / 类型）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 准备环境
+        uses: ./.github/actions/setup
+
+      - name: ESLint
+        run: pnpm run lint
+
+      # vue-tsc：模板与 `<script setup>` 的类型检查。
+      # 注意本项目**故意**不在 tsconfig 里引 uview-pro 的类型入口
+      # （它会把整个组件库源码拉进类型检查，报出与业务无关的错误，见 tsconfig.json 注释）。
+      - name: 类型检查（vue-tsc）
+        run: pnpm run type-check
+
+  test:
+    name: 单元测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 准备环境
+        uses: ./.github/actions/setup
+
+      # 直接用 `pnpm run test`：脚本本身已经是 `vitest run`（一次性执行）。
+      # 不要再写成 `pnpm run test -- --run` —— vitest 2 会把 `--run` 当成位置参数，
+      # 结果是**进 watch 模式**，CI 里会一直挂着直到超时（本地已实测到这个坑）。
+      - name: 运行单元测试
+        run: pnpm run test
+
+  build:
+    name: 双端构建（H5 + 微信小程序）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 准备环境
+        uses: ./.github/actions/setup
+
+      - name: 构建 H5
+        run: pnpm run build h5
+
+      - name: 构建微信小程序
+        run: pnpm run build mp-weixin
+
+      - name: 校验产物（含微信主包体积硬限制）
+        run: |
+          set -e
+          H5_DIR="dist/build/h5"
+          MP_DIR="dist/build/mp-weixin"
+          test -f "$H5_DIR/index.html" || { echo "缺少 $H5_DIR/index.html"; exit 1; }
+          test -f "$MP_DIR/app.json" || { echo "缺少 $MP_DIR/app.json"; exit 1; }
+          echo "--- H5 产物 ---"; ls -la "$H5_DIR" | head -20
+          echo "--- 微信小程序产物 ---"; ls -la "$MP_DIR" | head -20
+          # 微信小程序主包限制 2MB：超了在开发者工具里会直接报"包体积过大"，
+          # 这里提前失败，避免上线当天才发现
+          SIZE_KB=$(du -sk "$MP_DIR" | cut -f1)
+          echo "微信小程序产物体积：${SIZE_KB} KB"
+          if [ "$SIZE_KB" -gt 2048 ]; then
+            echo "::error::微信小程序产物超过 2MB 主包限制（${SIZE_KB} KB），需要分包或裁剪依赖"
+            exit 1
+          fi
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/build
+          retention-days: 7
+          if-no-files-found: error
+
+  audit:
+    name: 依赖安全审计
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # 不阻断合并：见文件头第 6 条
+    continue-on-error: true
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 准备环境
+        uses: ./.github/actions/setup
+
+      - name: pnpm audit
+        run: pnpm audit --audit-level=high
+
+  ci-ok:
+    name: CI 全部通过
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # 聚合门禁：任何被 needs 的 job 失败/取消，这个 job 就不会跑，分支保护据此判定。
+    needs: [quality, test, build]
+    if: ${{ always() }}
+    steps:
+      - name: 汇总结果
+        run: |
+          echo "quality=${{ needs.quality.result }}"
+          echo "test=${{ needs.test.result }}"
+          echo "build=${{ needs.build.result }}"
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
+            echo "::error::有 job 失败"
+            exit 1
+          fi
+          if [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "::error::有 job 被取消"
+            exit 1
+          fi
+          echo "全部通过"

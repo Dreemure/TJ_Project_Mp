@@ -1,49 +1,121 @@
-# 天玑学堂
+# 天机学堂 · 学员端小程序（TJ_Project_Mp）
 
-自实现黑马的天机学堂小程序，基于 uniHelper、Vite、Pinia 和 u-viewPro 构建，vite-plugin-uni-pages提供基于文件系统的路由。
+用户端网页版 `TJ_Project_Protal` 的**小程序实现**。原则是**只减少功能、不增加功能**：
+页面、文案、接口口径与用户端保持一致，砍掉的是小程序平台做不了或不需要的部分（见"与网页版的差异"）。
 
 ## 技术栈
 
-| 类型       | 技术                                                        |
-| :--------- | :---------------------------------------------------------- |
-| 前端框架   | uniHelper、TypeScript、Vite                                     |
-| 路由与状态 | vite-plugin-uni-pages、Pinia、Pinia Persisted State、dayjs     |
-| UI 与交互  | PrimeVue、GSAP、VueHooks Plus、scss                         |
-| 网络请求   | uni-network、qs、Httptransport                                    |
-| 安全相关   | SHA3、ECDSA、JWT                                            |
-| 工程化     | ESLint、unocss、github actions |
+| 类型     | 技术                                                                                        |
+| :------- | :------------------------------------------------------------------------------------------ |
+| 框架     | uni-app（Vue 3 + TypeScript），构建 `@uni-helper/unh`                                        |
+| 路由     | `@uni-helper/vite-plugin-uni-pages`：**文件即页面**（`src/pages/**` → `src/pages.json`）      |
+| UI       | **uview-pro**（按需自动引入，模板直接写 `<u-button>` 等）                                    |
+| 长列表   | **z-paging**（下拉刷新 + 触底加载）                                                          |
+| 状态     | Pinia + pinia-plugin-persistedstate（自定义 uni 同步存储适配器）                             |
+| 请求     | `@uni-helper/uni-network` 封装（`src/utils/request.ts`），接口层复用用户端 `@/api/**`        |
+| 样式     | UnoCSS（与用户端同一套语义色与 shortcuts）+ uview-pro 主题 + SCSS                            |
+| 工程化   | ESLint（@uni-helper/eslint-config）、Vitest、GitHub Actions                                   |
 
-## 功能模块
+## 页面
 
-### 小程序页面
+| 页面       | 路径                       | 说明                                     |
+| :--------- | :------------------------- | :--------------------------------------- |
+| 首页       | `pages/index/index`        | 搜索入口 / 分类 / 热门课程（tab 页）     |
+| 课程列表   | `pages/classList/index`    | 分类浏览（tab 页）                       |
+| 搜索       | `pages/classSearch/index`  | 关键词搜索                               |
+| 课程详情   | `pages/classDetails/index` | 简介 / 目录 / 评价 / 加购                |
+| 学习       | `pages/learning/index`     | 目录 + 笔记 + 练习                       |
+| 问答       | `pages/ask/index`          | 提问与问答列表                           |
+| 问答详情   | `pages/askDetails/index`   | 问题与回复                               |
+| 登录       | `pages/login/index`        | 账号密码 / 短信验证码                    |
+| 我的       | `pages/personal/index`     | 个人中心（tab 页）                       |
+| 我的课程   | `pages/personal/myClass`   | 在学课程                                 |
+| 我的优惠券 | `pages/personal/myCoupon`  | 未使用 / 已使用 / 已过期                 |
+| 我的订单   | `pages/personal/myOrder`   | 订单状态与明细                           |
+| 我的消息   | `pages/personal/myMessage` | 消息列表与已读                           |
+| 设置       | `pages/personal/mySet`     | 资料修改 / 退出登录                      |
 
-| 模块 | 说明               |
-| :--- | :----------------- |
-| 首页 | 专业推荐等内容展示 |
+## 与网页版的差异（**都是"减少"**，没有新增功能）
+
+| 项              | 说明                                                                                                   |
+| :-------------- | :----------------------------------------------------------------------------------------------------- |
+| 国际化 / SEO    | 小程序没有 URL 与搜索引擎收录，故不做 `usePageSeo` 与 vue-i18n（只保留中文文案）                        |
+| 视频播放        | 网页版用腾讯云 TCPlayer（CDN 脚本 + `window`），小程序不可用；学习页保留目录/笔记/练习，视频区给提示      |
+| 支付            | 网页版支付依赖支付网关返回的支付地址；小程序内需微信商户号 + `uni.requestPayment`，故不移植，仅展示订单状态 |
+| 优惠券/积分/考试/收藏 | 个人中心的这些二级页不在本次范围内（网页版保留）                                                        |
+| 购物车页        | 未实现（加购入口在课程详情降级为提示）                                                                  |
+| 自绘 tabBar     | 使用小程序**原生 tabBar**，保留原生切页动画与返回栈                                                      |
 
 ## 目录结构
 
 ```txt
 src
-├── assets              # 全局样式与静态资源
-├── pages               # 页面组件
-│   └── index.vue       # 小程序首页
-├── request             # 接口请求封装
-├── router              # 路由配置
-├── stores              # Pinia 状态管理
-├── utils               # 通用工具函数
-├── App.vue
-└── main.ts
+├── api                 # 接口层：从用户端 TJ_Project_Protal 原样复用（已按后端 DTO 对齐）
+├── assets              # base.scss（与用户端同一套主题色板 + 语义类）
+├── config              # global（存储键名/白名单）、proxy（各环境 host）
+├── pages               # 文件即页面；每个页面 definePage({ style: { navigationBarTitleText } })
+├── stores              # user（登录态，uni 同步存储持久化）
+├── types               # uview-pro 的类型替身（见下）
+├── utils               # request（uni-network 封装）、tool（时间/金额）、sha3Helper
+├── App.vue             # uview-pro 全局样式挂载
+└── main.ts             # createSSRApp + pinia + uview-pro
+pages.config.ts         # 全局样式 / tabBar / 分包（生成 src/pages.json）
+manifest.config.ts      # 应用名称、appid、各平台配置（生成 src/manifest.json）
+uno.config.ts           # 与用户端一致的语义色与 shortcuts
 ```
 
 ## 常用命令
 
 ```bash
 pnpm install
-pnpm dev
-pnpm build
-pnpm test:unit
-pnpm test:e2e
-pnpm lint
+pnpm dev              # 默认 h5；微信端：pnpm dev mp-weixin
+pnpm build h5         # 构建 H5 产物（dist/build/h5）
+pnpm build mp-weixin  # 构建微信小程序产物（dist/build/mp-weixin）
+pnpm type-check       # vue-tsc --noEmit
+pnpm lint             # eslint
+pnpm test             # vitest run（node 环境，纯函数单测）
 ```
 
+本地调试微信端：用**微信开发者工具**打开 `dist/dev/mp-weixin`（`pnpm dev mp-weixin` 生成）。
+请求本地网关时需在开发者工具里勾选「不校验合法域名」，否则 `http://localhost:10010` 会被拦。
+
+> 本地如果遇到 pnpm 运行脚本前的依赖校验报错（仓库外的 store 锁），
+> 加 `--config.verify-deps-before-run=false` 即可。
+
+## 后端契约（与用户端一致）
+
+- 网关 `tj-gateway` 端口 **10010**，前缀形如 `/course`、`/learning`、`/trade`（`src/api/prefix.ts` 与网关逐条对齐）。
+- 统一响应体 `{ code, msg, data }`；`401` 时尝试刷新令牌，失败则引导登录
+  （小程序没有 Cookie，刷新接口依赖 HttpOnly Cookie，**通常不可用**，会直接引导重新登录 —— 平台限制）。
+- **id 是雪花号**：JSON 里为字符串，禁止 `Number(id)`。
+- **金额单位是分**：展示用 `@/utils/tool` 的 `amountConversion`。
+- 分页参数是 `pageNo` / `pageSize`，返回 `PageDTO<T>`。
+
+## 两个刻意的工程决定
+
+1. **`tsconfig.json` 不引 `uview-pro/types`，并用 `paths` 把 `uview-pro` 指向本地类型替身**
+   （`src/types/uview-pro.d.ts`）：uview-pro 的类型入口会把整个组件库源码拉进 `vue-tsc`，
+   其中 4 个报错来自组件库自身与 uni-app 类型环境的差异（与业务代码无关，`skipLibCheck` 对源码无效）。
+   代价是不使用 `uni.$u` 的工具函数，相关能力用 `@/utils/tool` 自己实现。
+2. **vitest 用 `environment: 'node'`**：`vitest-environment-uniapp` 会起 H5 服务，
+   只有组件级测试才需要；纯函数单测用 node 环境更快也更稳（需要时 `--environment uniapp` 覆盖即可）。
+3. **依赖树形态与供应链策略都写在 `pnpm-workspace.yaml`（不是 `.npmrc`）**：
+   pnpm ≥11 起只从 `.npmrc` 读 registry / 鉴权设置，`shamefullyHoist` / `autoInstallPeers` /
+   `strictPeerDependencies` 这类设置写在 `.npmrc` 里会被**静默忽略**（本项目原模板就是这么写的）。
+   忽略的后果是 node_modules 变成 isolated 布局，而 `@uni-helper/uni-network/dist` 里
+   `import 'statuses-es'` 在 Rollup 解析时会失败（Rollup 不会 realpath 后回溯，从 junction 路径
+   向上找不到它自己的依赖）→ 构建直接报 `Rollup failed to resolve import "statuses-es"`。
+   另外本仓库显式启用 `trustPolicy: no-downgrade`，并对 3 个被误报的传递依赖旧版本做了精确豁免。
+
+## 持续集成
+
+`.github/workflows/ci.yaml`：ESLint + `vue-tsc` → 单测 → **双端构建（h5 + mp-weixin）** →
+产物校验（含微信主包 ≤ 2MB 的硬限制）→ 依赖审计，最后 `ci-ok` 聚合门禁。
+小程序无法在 CI 里做端到端测试（需要微信开发者工具与测试号），交互回归走真机清单。
+
+## 已知限制
+
+- 后端未随仓库启动，所有列表默认空状态，页面不会白屏（这是刻意设计的行为，不是 bug）。
+- `manifest.config.ts` 里的 `mp-weixin.appid` 为空（测试号）：真机预览/发布前必须填自己的 appid。
+- `theme.json` 里的品牌色目前是小程序模板的橙色系（`#ff6b00`），与用户端的蓝色系（`#2080f7`）不一致；
+  这是模板既有配置，统一主题只需改 `theme.json` 与 `src/assets/base.scss` 里的 `--color-main`。

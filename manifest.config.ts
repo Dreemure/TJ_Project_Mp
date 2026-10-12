@@ -1,11 +1,15 @@
 import { defineManifestConfig } from '@uni-helper/vite-plugin-uni-manifest'
 
 export default defineManifestConfig({
-  'name': '',
+  // 小程序名称：微信后台"名称"以该字段为准（开发者工具里显示的名字）
+  'name': '天机学堂',
+  // ⚠️ appid 留空表示"测试号"：微信开发者工具会用测试号打开，但**无法真机预览/发布**。
+  //    正式联调时在这里填自己的小程序 appid（不要提交到仓库的是别人的 appid）。
   'appid': '',
-  'description': '',
+  'description': '天机学堂学员端小程序（课程学习、问答、订单、个人中心）',
   'versionName': '1.0.0',
   'versionCode': '100',
+  // px 保持 px（不转 rpx）：与用户端 H5 的尺寸口径一致，避免同一套设计稿两套换算
   'transformPx': false,
   /* 5+App特有相关 */
   'app-plus': {

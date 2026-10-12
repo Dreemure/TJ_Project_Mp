@@ -1,0 +1,46 @@
+# 复合 Action：把「装 pnpm → 装 Node → 装依赖」这三步收成一处。
+#
+# 为什么要有它：quality / test / build 三个 job 各复制一遍 setup，
+# 改一处（升级 Node、加 `--prefer-offline`）就得改三处，漏一处就会出现「本地绿、CI 红」。
+#
+# ⚠️ 调用方必须先 `actions/checkout`：复合 Action 的代码在**当前仓库**里。
+#
+# Node 版本为什么和另外两个前端工程（Node 24）不同：
+#   本项目的构建链是 **vite 5.2.8 + uni-app 3.0.0-alpha**，这一代工具链没有针对 Node 24 做适配
+#   （uni-app 的 vite 插件会读 `process.binding` 时代的 API），Node 22 是这批依赖的稳妥上限。
+#   pnpm 版本跟随生成 lockfile 的那一版（12.x），避免 `--frozen-lockfile` 因格式差异失败。
+
+name: 安装 Node / pnpm / 依赖
+description: 检出代码后的统一准备步骤（各 job 共用，避免重复）
+
+inputs:
+  node-version:
+    description: Node.js 版本（见文件头说明，这里用 22 而不是 24）
+    required: false
+    default: '22'
+  pnpm-version:
+    description: pnpm 版本（与生成 pnpm-lock.yaml 的版本一致）
+    required: false
+    default: 12.10.1
+
+runs:
+  using: composite
+  steps:
+    - name: 安装 pnpm
+      uses: pnpm/action-setup@v4
+      with:
+        version: ${{ inputs.pnpm-version }}
+
+    - name: 安装 Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        # 缓存 pnpm store；key 由 lock 文件哈希决定，lock 不变就不会白装
+        cache: pnpm
+
+    # 复合 Action 里每一步都必须显式写 shell，否则报「shell 未指定」
+    - name: 安装依赖
+      shell: bash
+      # --frozen-lockfile：lock 与 package.json 不一致时**直接失败**，
+      # 而不是悄悄改 lock 后跑出一个"本地不会出现"的依赖树
+      run: pnpm install --frozen-lockfile

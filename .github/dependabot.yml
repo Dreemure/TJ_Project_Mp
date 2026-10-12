@@ -1,0 +1,49 @@
+# 依赖自动更新（供应链安全的第一道防线）。
+#
+# 小程序项目的依赖陈旧速度比 Web 更快（uni-app 的 alpha 版本几乎每周发），
+# 但**不能无脑跟升**：uni-app 全家桶必须整组同版本，否则编译期就会报版本冲突。
+# 所以这里把 uni-app / dcloudio 有关的分组单独列出并加忽略规则，其余照常收安全更新。
+
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    target-branch: main
+    commit-message:
+      prefix: chore(deps)
+      include: scope
+    groups:
+      minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # uni-app 全家桶：必须与 `@dcloudio/vite-plugin-uni` 同版本，单独升必炸
+      - dependency-name: '@dcloudio/*'
+      - dependency-name: '@uni-helper/*'
+      # 构建链：vite 5 与 uni-app 3.0.0-alpha 是配套的，不能单独升级
+      - dependency-name: vite
+      - dependency-name: vue
+      - dependency-name: vue-tsc
+      - dependency-name: typescript
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    target-branch: main
+    commit-message:
+      prefix: chore(ci)
+    groups:
+      actions:
+        patterns: ['*']

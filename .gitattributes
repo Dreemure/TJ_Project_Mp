@@ -1,0 +1,5 @@
+# 统一换行符：仓库里一律 LF，检出时由 git 按平台自动处理。
+# 为什么必须有：本仓库在 Windows 上开发、在 ubuntu-latest 上跑 CI，
+# 不写这一行的话，Windows 侧提交会带 CRLF，`vp check` / `eslint` 在 CI 上就会因为
+# 行尾差异报一堆格式错误（本地却全绿）。与用户端/管理端保持同一份配置。
+* text=auto eol=lf

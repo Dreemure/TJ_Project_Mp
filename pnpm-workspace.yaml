@@ -1,5 +1,38 @@
+# ────────────────────────────────────────────────────────────────
+# 依赖树形态 / peer 处理
+# ⚠️ pnpm ≥11 起，**只有 registry / 鉴权设置**才从 `.npmrc` 读取，
+# 下面这几个必须写在 `pnpm-workspace.yaml` 里，否则会被**静默忽略**
+# （原先它们在 `.npmrc` 里，于是 node_modules 用的是默认 isolated 布局，
+#  导致 `@uni-helper/uni-network/dist` 里 `import 'statuses-es'` 解析失败：
+#  Rollup 不会 realpath 后回溯，从 junction 路径向上找不到它自己的依赖）。
+# 依据：https://pnpm.io/settings
+# ────────────────────────────────────────────────────────────────
 allowBuilds:
   core-js: true
   core-js-pure: true
   esbuild: true
   vue-demi: true
+
+autoInstallPeers: true
+shamefullyHoist: true
+shellEmulator: true
+strictPeerDependencies: false
+
+# ────────────────────────────────────────────────────────────────
+# 供应链信任策略（pnpm ≥10.21）
+# 策略本身保留：同包的较新版本带 provenance / 可信发布者签名时，安装旧版本会被判为
+# "信任降级"（能挡住"包被接管后回退版本"这类攻击）。
+# 下面 3 个是**误报**：它们是 uni-app / vite 工具链的传递依赖，版本被上游锁死，
+# 属于"旧版本本来就没有 provenance"，不是真的降级：
+#   · @vitejs/plugin-legacy@5.3.2 —— @dcloudio/uni-h5 的 legacy 构建链（vite 5 配套）
+#   · chokidar@4.0.3            —— 与 chokidar@5.0.0 并存（不同上游各自锁定）
+#   · semver@6.3.1              —— 与 semver@7.x 并存（老依赖要求 6.x）
+# 只豁免这三个**精确版本**，其余依赖仍受策略保护。
+# 详见：https://pnpm.io/settings/dependency-resolution#trustpolicyexclude
+# ────────────────────────────────────────────────────────────────
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  # 注意：以 `@` 开头的标量在 YAML 里是保留字符，必须加引号；其余两项用裸标量
+  - '@vitejs/plugin-legacy@5.3.2'
+  - chokidar@4.0.3
+  - semver@6.3.1

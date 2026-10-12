@@ -19,3 +19,14 @@ dist
 *.njsproj
 *.sln
 *.sw?
+
+# uni-app 构建产物（H5 与各小程序端）
+unpackage
+dist/build
+dist/dev
+.hbuilderx
+
+# 本仓库调试时产生的临时文件（类型检查日志等）
+tc.log
+typecheck.log
+test.log
