@@ -4,26 +4,37 @@ import { computed, ref } from 'vue'
 /**
  * 用户信息。
  *
- * 字段与后端 `UserDetailVO` 对齐（与门户 `TJ_Project_Protal`、后台 `TJ_Project_Admin` 同一份结构），
- * 只声明小程序端实际会用到的几个，避免维护一份用不上的完整镜像。
+ * <p>字段来自小程序后端 `GET /api/auth/me`（`AccountView`），
+ * 映射函数是 `api/user.ts` 的 `toUserInfo`。这里只声明小程序端实际会用到的几个，
+ * 避免维护一份用不上的完整镜像。
  */
 export interface UserInfo {
-  /** 用户 id */
-  id?: number
+  /**
+   * 用户 id —— ⚠️ **字符串**，不是数字。
+   *
+   * <p>雪花 id 是 19 位十进制（`1549025085494521857`），超过 JS 的
+   * `Number.MAX_SAFE_INTEGER`（2^53）。用 `number` 接会把末几位静默改写，
+   * 表现为"登录后拉自己的资料，返回的却是别人的/查不到"。
+   *
+   * <p>取值是后端的 `userId`（业务 id = `link_user_id ?? accountId`），
+   * 不是 `accountId` —— 学习/订单这类业务接口认的是前者。
+   */
+  id?: string
   /** 昵称 */
   name?: string
   /** 头像地址 */
   icon?: string
-  /** 角色名（如「学员」） */
-  roleName?: string
   /** 手机号 */
   cellPhone?: string
   /**
    * 用户在本小程序下的 openid。
    *
-   * <p>⚠️ 后端 user 表**目前还没有这个字段**，所以现在恒为 undefined。
-   * 保留声明是为了让"微信支付需要 openid"这条依赖在类型层面可见 ——
-   * 拿到它需要先补齐登录链路（见 `TJ_Project_Api/docs/miniapp-login.md`）。
+   * <p>现在**真的有值了**：后端自己的 `tj_user.mp_account` 表有 `openid` 列
+   * （Java 侧的 `tj_user.user` 没有，那正是当初登录链路走不通的原因）。
+   *
+   * <p>⚠️ 手机号登录的账号这里是 `undefined`（那种登录方式拿不到 openid），
+   * 而微信小程序支付**必须**有 openid —— 所以这类账号发起支付时后端会明确拒绝。
+   * 前端不需要自己判断（也不该判断），把后端的提示展示出来即可。
    */
   openId?: string
 }

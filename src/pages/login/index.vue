@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PhoneAuthEvent } from '@/api/auth'
+import type { LoginResult, PhoneAuthEvent } from '@/api/auth'
 
 /**
  * 登录页（微信一键登录 / 手机号一键登录）。
@@ -8,27 +8,31 @@ import type { PhoneAuthEvent } from '@/api/auth'
  * <table>
  *   <tr><th></th><th>微信一键登录</th><th>手机号一键登录</th></tr>
  *   <tr><td>用户动作</td><td>点普通按钮</td><td>点 `open-type="getPhoneNumber"` 的按钮</td></tr>
- *   <tr><td>前端拿到</td><td>`wx.login()` 的 code</td><td>code + getPhoneNumber 回调的 phoneCode</td></tr>
- *   <tr><td>服务端拿到</td><td>openid</td><td>手机号</td></tr>
+ *   <tr><td>前端拿到</td><td>`wx.login()` 的 code</td><td>getPhoneNumber 回调的 code</td></tr>
+ *   <tr><td>服务端拿到</td><td>openid</td><td>手机号（并按手机号关联老账号）</td></tr>
+ *   <tr><td>接口</td><td>`POST /api/auth/wx-login`</td><td>`POST /api/auth/phone-login`</td></tr>
  * </table>
  *
  * <p>⚠️ **手机号必须用 `<button open-type="getPhoneNumber">`**，不能用普通按钮配 `@click`——
  * 微信要求"授权手机号"这个动作由按钮的 open-type 触发，普通调用拿不到 code。
  *
- * <h3>当前服务端状态</h3>
- * 后端的手机号解密（`getuserphonenumber`）还需要 access_token 缓存，尚未实现；
- * 微信一键登录还需要 user 表加 openid 字段。两者都会返回**明确的业务错误**，
- * 本页把错误原样提示给用户，不做假成功。详见 `TJ_Project_Api/docs/miniapp-login.md`。
+ * <p>⚠️ 手机号登录**不需要**再调一次 `wx.login()`：后端只用那一个 phoneCode
+ * 去换手机号。少一个 code 就少一个失败点（老实现要传两个 code，是 Java 侧的契约）。
+ *
+ * <h3>服务端状态</h3>
+ * 两个端点都已就绪，且 back-end 会**自己签发 token**（HS256，`iss=tj-mp-server`）——
+ * 与 Java 侧签发的 token 互不认可。服务端没配微信凭据时
+ * （`WX_MINIAPP_APPID` / `WX_MINIAPP_SECRET` 为空）会返回 **503 + 一句说明缺什么的 msg**，
+ * 本页把它原样提示出来，不做假成功。
  */
 import { computed, ref } from 'vue'
 import {
   extractPhoneCode,
   getWxCode,
-
-  WX_LOGIN_TYPE,
+  phoneLogin,
   wxLogin,
 } from '@/api/auth'
-import { getCurrentUser } from '@/api/user'
+import { toUserInfo } from '@/api/user'
 import { useUserStore } from '@/stores/user'
 
 const userStore = useUserStore()
@@ -56,20 +60,16 @@ function requireAgree(): boolean {
   return false
 }
 
-/** 登录成功后的收尾：存 token、拉资料、回上一页 */
-async function afterLogin(token: string): Promise<void> {
-  userStore.setToken(token)
-
-  // 拉一次用户资料（失败不影响登录本身，页面上会退化成占位昵称）
-  try {
-    const detail = await getCurrentUser()
-    if (detail) {
-      userStore.setUserInfo(detail)
-    }
-  }
-  catch {
-    // 静默：资料可以稍后再拉
-  }
+/**
+ * 登录成功后的收尾：存 token + 存账号信息 + 回上一页。
+ *
+ * <p>⚠️ 这里**不再**多打一次 `/api/auth/me`：登录响应里已经带了完整的账号信息
+ * （`userInfo`），再拉一次就是白多一个往返。需要"重新拉最新资料"的场景
+ * （例如「我的」页每次显示时刷新）走 `getCurrentUser()`。
+ */
+function afterLogin(result: LoginResult): void {
+  userStore.setToken(result.token)
+  userStore.setUserInfo(toUserInfo(result.userInfo))
 
   uni.showToast({ title: '登录成功', icon: 'success' })
   setTimeout(() => {
@@ -84,13 +84,13 @@ async function afterLogin(token: string): Promise<void> {
   }, 600)
 }
 
-/** 统一的失败处理：把可读原因提示出来 */
+/** 统一的失败处理：把可读原因提示出来（后端的 msg 就是给用户看的） */
 function handleError(e: unknown): void {
   const message = e instanceof Error ? e.message : '登录失败，请重试'
   uni.showToast({ title: message, icon: 'none', duration: 2500 })
 }
 
-/** 微信一键登录：只取 code */
+/** 微信一键登录：只取 wx.login 的 code */
 async function handleWxLogin(): Promise<void> {
   if (!requireAgree() || loading.value) {
     return
@@ -99,8 +99,7 @@ async function handleWxLogin(): Promise<void> {
   pending.value = 'wx'
   try {
     const code = await getWxCode()
-    const token = await wxLogin({ type: WX_LOGIN_TYPE.MINIPROGRAM, code })
-    await afterLogin(token)
+    afterLogin(await wxLogin({ code }))
   }
   catch (e) {
     handleError(e)
@@ -112,11 +111,10 @@ async function handleWxLogin(): Promise<void> {
 }
 
 /**
- * 手机号一键登录：code + phoneCode。
+ * 手机号一键登录：只需要 getPhoneNumber 回调里的 code。
  *
  * <p>注意入参是 `getPhoneNumber` 的**回调事件**，不是普通点击事件 ——
- * 手机号 code 就在 `event.detail.code` 里。同时仍要 `wx.login()` 拿 code，
- * 因为服务端要一并校验"是同一个微信用户"。
+ * 手机号 code 就在 `event.detail.code` 里。
  */
 async function handlePhoneLogin(event: PhoneAuthEvent): Promise<void> {
   if (!requireAgree()) {
@@ -131,9 +129,7 @@ async function handlePhoneLogin(event: PhoneAuthEvent): Promise<void> {
   try {
     // 用户拒绝授权时这里会抛，提示"需要授权手机号才能登录"
     const phoneCode = extractPhoneCode(event)
-    const code = await getWxCode()
-    const token = await wxLogin({ type: WX_LOGIN_TYPE.PHONE, code, phoneCode })
-    await afterLogin(token)
+    afterLogin(await phoneLogin({ code: phoneCode }))
   }
   catch (e) {
     handleError(e)
@@ -175,7 +171,10 @@ function goHome(): void {
       <view class="actions">
         <!--
           微信一键登录：普通按钮 + @click。
-          注意它拿不到手机号，所以服务端需要 openid 才能定位账号（目前未实现）。
+          它拿不到手机号，但服务端能用 openid 定位/新建小程序账号
+          （`POST /api/auth/wx-login`，首次登录自动建 `mp_account`）。
+          ⚠️ 这类账号**没有手机号**，也就无法按手机号关联到 Java 侧的老账号
+          （`linked=false`）—— 这是产品层面的已知边界，不是故障。
         -->
         <button
           class="btn btn--wx"

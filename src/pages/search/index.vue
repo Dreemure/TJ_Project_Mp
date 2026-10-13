@@ -11,15 +11,39 @@ import type { CourseCard } from '@/api/course'
  *    省一次点击。用 `focus` 属性而不是手动调 API。
  * 2. **搜索历史存本地**：用 `uni.getStorageSync` 存最近 10 条。
  *    不存服务端是因为它是纯客户端偏好，存服务端反而要处理多端同步与隐私问题。
+ *
+ * <h3>现在走真实接口</h3>
+ * 关键词搜索打的是 `GET /api/search/courses?key=…`（后端用 `course.name LIKE %key%`，
+ * 不是全文检索；`%`/`_` 已被后端转义成字面量）。热门词打 `GET /api/search/hot`。
+ * 两个接口都**不需要登录**，所以未登录也能搜索 —— 这一点很重要，
+ * "搜一下看看"是小程序里最常见的首次行为，强制登录会直接流失用户。
  */
-import { computed, ref } from 'vue'
-import { coverColor, fetchCourseList, fetchTrending, formatPrice } from '@/api/course'
+import { ref } from 'vue'
+import { courseMeta, coverColor, fetchCourseList, fetchTrending, formatPrice } from '@/api/course'
 
 /** 当前输入的关键词（双向绑定输入框） */
 const keyword = ref('')
 
 /** 已提交搜索的关键词；为空表示还处于"未搜索"状态，显示热门搜索 */
 const submitted = ref('')
+
+/** 搜索结果。真实接口是异步的，所以从 computed 改成 ref + 显式赋值 */
+const results = ref<CourseCard[]>([])
+
+/** 搜索中：用于区分"还没搜完"与"真的没结果"（否则会先闪一下空态） */
+const searching = ref(false)
+
+/** 热门搜索词（后端返回的是纯词数组；Redis 挂了会返回内置兜底词） */
+const trending = ref<string[]>([])
+
+void fetchTrending()
+  .then((list) => {
+    trending.value = list
+  })
+  .catch(() => {
+    // 热门词拉不到不算错误（请求层已提示过一次），页面退化成分组为空
+    trending.value = []
+  })
 
 /** 搜索历史（本地） */
 const HISTORY_KEY = 'searchHistory'
@@ -48,30 +72,46 @@ function saveHistory(list: string[]): void {
   }
 }
 
-/** 结果列表：只有提交过搜索才计算，避免未搜索时也跑一遍过滤 */
-const results = computed<CourseCard[]>(() =>
-  submitted.value ? fetchCourseList({ keyword: submitted.value }) : [],
-)
-
-const trending = fetchTrending()
-
-/** 提交搜索 */
-function doSearch(word?: string): void {
+/** 提交搜索：写历史 + 打接口 */
+async function doSearch(word?: string): Promise<void> {
   const w = (word ?? keyword.value).trim()
   if (!w) {
     uni.showToast({ title: '请输入搜索内容', icon: 'none' })
+    return
+  }
+  /**
+   * ⚠️ 后端对 `key` 的限制是 **1~32 字符**，超了直接 400。
+   * 不在前端拦的话，用户会看到一句"参数校验失败：Expected string length less or equal to 32"
+   * —— 那是给开发者看的，不是给用户看的。这里提前挡住并说人话。
+   * （不做静默截断：把用户输入的关键词偷偷改掉，比报错更糟。）
+   */
+  if (w.length > 32) {
+    uni.showToast({ title: '关键词最多 32 个字', icon: 'none' })
     return
   }
   keyword.value = w
   submitted.value = w
   // 置顶去重，保持"最近搜的在前"
   saveHistory([w, ...history.value.filter(h => h !== w)].slice(0, HISTORY_MAX))
+
+  searching.value = true
+  try {
+    results.value = await fetchCourseList({ keyword: w })
+  }
+  catch {
+    // 请求层已经 toast 过原因，这里只需清空，让页面落到空态而不是留着上一次的结果
+    results.value = []
+  }
+  finally {
+    searching.value = false
+  }
 }
 
 /** 清空输入，回到"未搜索"状态 */
 function clearInput(): void {
   keyword.value = ''
   submitted.value = ''
+  results.value = []
 }
 
 function clearHistory(): void {
@@ -85,7 +125,8 @@ function clearHistory(): void {
   })
 }
 
-function goCourse(id: number): void {
+/** 课程 id 是雪花字符串，拼 URL 时原样带上（不要 Number） */
+function goCourse(id: string): void {
   uni.navigateTo({ url: `/pages/course/detail?id=${id}` })
 }
 
@@ -149,16 +190,19 @@ function goBack(): void {
         <view class="tags">
           <view
             v-for="(t, i) in trending"
-            :key="t.keyword"
+            :key="t"
             class="tag"
             hover-class="tag--active"
-            @click="doSearch(t.keyword)"
+            @click="doSearch(t)"
           >
-            <!-- 前三名用暖橙序号，形成热度暗示 -->
+            <!--
+              前三名用暖橙序号，形成热度暗示。
+              ⚠️ 去掉了原来的「热 / 新」角标：后端的热词接口只返回**词本身**
+              （`{ list: ["Java", "前端"] }`），没有"是否热门/是否新上榜"这种标记，
+              热度分值也只在 `withScore=true` 时才有。编一份出来不如不做。
+            -->
             <text class="tag__rank" :class="{ 'tag__rank--top': i < 3 }">{{ i + 1 }}</text>
-            <text>{{ t.keyword }}</text>
-            <text v-if="t.hot" class="tag__badge tag__badge--hot">热</text>
-            <text v-if="t.fresh" class="tag__badge tag__badge--new">新</text>
+            <text>{{ t }}</text>
           </view>
         </view>
       </view>
@@ -181,8 +225,7 @@ function goBack(): void {
           <view class="course__body">
             <text class="course__name">{{ item.name }}</text>
             <view class="course__meta">
-              <text class="course__sub">{{ item.teacher }}</text>
-              <text class="course__sub">{{ item.sold }} 人在学</text>
+              <text class="course__sub">{{ courseMeta(item) }}</text>
             </view>
             <text
               class="course__price"
@@ -192,6 +235,11 @@ function goBack(): void {
             </text>
           </view>
         </view>
+      </view>
+
+      <!-- 搜索中：不给"没有找到"的结论，那是搜索结果出来之后才成立的 -->
+      <view v-else-if="searching" class="empty">
+        <text class="empty__title">搜索中…</text>
       </view>
 
       <!-- 空态：明确给出"换个词试试"，而不是只显示空白 -->
@@ -340,23 +388,6 @@ function goBack(): void {
 
   &--top {
     color: var(--color-accent);
-  }
-}
-
-.tag__badge {
-  margin-left: 8rpx;
-  padding: 0 8rpx;
-  font-size: 18rpx;
-  line-height: 1.6;
-  color: #fff;
-  border-radius: 4rpx;
-
-  &--hot {
-    background-color: var(--color-error);
-  }
-
-  &--new {
-    background-color: var(--color-success);
   }
 }
 

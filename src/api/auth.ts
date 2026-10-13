@@ -1,28 +1,70 @@
 /**
  * 认证接口（小程序端）。
  *
- * <p>后端接口：{@code POST /auth/v2/accounts/wx/login}（在网关白名单内，不需要预先带 token）。
- * 请求体见 {@link WxLoginPayload}，`type` 区分两种登录方式：
- * 3 = 微信一键登录（只传 code）、4 = 手机号一键登录（code + phoneCode）。
+ * <p>后端是 `TJ_Project_Mp_Server`（Elysia），**不是** Java 网关。两个登录端点：
+ * <ul>
+ *   <li>{@link wxLogin} → `POST /api/auth/wx-login`：`wx.login()` 的 code 换 openid，
+ *       首次登录自动建 `mp_account`；</li>
+ *   <li>{@link phoneLogin} → `POST /api/auth/phone-login`：`getPhoneNumber` 回调的 code
+ *       换手机号，按手机号**只读匹配** Java 侧的老账号（`link_user_id`）。</li>
+ * </ul>
+ * 两者返回同一个形状（`{ token, expiresIn, userInfo }`），所以登录页的收尾逻辑只有一份。
+ *
+ * <h3>⚠️ 与老实现的三处关键差异（每一条都曾经写错过）</h3>
+ * <ol>
+ *   <li><b>token 由本服务自己签发</b>（HS256，`iss=tj-mp-server`）。
+ *       Java 侧签的 token 在这里**无效**，反之亦然 —— 算法与签发方都不同。
+ *       所以小程序不能复用门户/后台那套登录态。</li>
+ *   <li><b>没有 `type` 字段了</b>。老实现是同一个端点用 `type: 3/4` 区分
+ *       "微信登录 / 手机号登录"（Java 侧的 `WxLoginFormDTO`）；这边是两个端点，
+ *       各自只要自己需要的那个 code。多传 `type` 会被后端忽略（不报错），
+ *       但会让后来人以为"这里还得传 type"。</li>
+ *   <li><b>手机号登录**不需要** `wx.login()` 的 code</b>。后端只用
+ *       `getPhoneNumber` 返回的那个 code 去换手机号。老实现要同时传两个 code，
+ *       是因为 Java 侧要一并校验"是同一个微信用户"—— 这里不需要，
+ *       少一次 `uni.login()` 也就少一次失败点。</li>
+ * </ol>
  */
 
 import { post } from '@/utils/request'
+import { AUTH_API_PREFIX } from './prefix'
 
-/** 登录方式，与后端 `WxLoginFormDTO.type` 对齐 */
-export const WX_LOGIN_TYPE = {
-  /** 微信一键登录：只调 wx.login() */
-  MINIPROGRAM: 3,
-  /** 手机号一键登录：wx.login() + getPhoneNumber */
-  PHONE: 4,
-} as const
+/**
+ * 小程序账号（对应后端 `AccountView`）。
+ *
+ * <p>⚠️ `accountId` 与 `userId` 是**两个不同的 id**，别混用：
+ * `accountId` 是本服务自己的 `mp_account.id`；`userId` 是**业务 id**
+ * （= `link_user_id`，没关联到老账号时等于 `accountId`）。
+ * 学习、订单这些业务表用的都是 `userId`。
+ */
+export interface MpAccount {
+  accountId: string
+  userId: string
+  /** 微信 openid；手机号登录的账号为 null（所以它不能发起小程序支付） */
+  openid: string | null
+  cellPhone: string | null
+  name: string | null
+  icon: string | null
+  gender: number
+  email: string | null
+  birthday: string | null
+  province: string | null
+  city: string | null
+  intro: string | null
+  /** 是否已按手机号关联到 Java 侧的老账号 */
+  linked: boolean
+  /** 1-正常 0-禁用 */
+  status: number
+  lastLoginTime: string | null
+  createTime: string | null
+}
 
-export interface WxLoginPayload {
-  type: number
-  /** `wx.login()` 返回的 code */
-  code: string
-  /** `getPhoneNumber` 回调返回的 code（仅手机号登录需要） */
-  phoneCode?: string
-  rememberMe?: boolean
+/** 登录结果（`/api/auth/wx-login` 与 `/api/auth/phone-login` 同形） */
+export interface LoginResult {
+  token: string
+  /** token 有效期（秒），后端默认 7 天 */
+  expiresIn: number
+  userInfo: MpAccount
 }
 
 /**
@@ -102,17 +144,44 @@ export function extractPhoneCode(event: PhoneAuthEvent): string {
   return code
 }
 
+/** 微信登录的入参 */
+export interface WxLoginPayload {
+  /** `wx.login()` 返回的 code（一次性） */
+  code: string
+  /** 可选：昵称，仅首次登录时落库 */
+  nickName?: string
+  /** 可选：头像地址，仅首次登录时落库 */
+  avatarUrl?: string
+}
+
 /**
- * 小程序登录。
+ * 微信一键登录。
+ * 接口：`POST /api/auth/wx-login`
  *
- * @param payload 登录参数
- * @returns access token
+ * @returns token 与账号信息（页面拿到后**不用再调一次 `/api/auth/me`**，
+ *          登录响应里已经带了完整的 `AccountView`）
  */
-export function wxLogin(payload: WxLoginPayload): Promise<string> {
-  return post<string>(
-    '/auth/v2/accounts/wx/login',
+export function wxLogin(payload: WxLoginPayload): Promise<LoginResult> {
+  return post<LoginResult>(
+    `${AUTH_API_PREFIX}/wx-login`,
     payload,
     // 登录失败的错误提示由页面自己给（要区分文案），这里统一 toast 会重复
+    { auth: false, toast: false },
+  )
+}
+
+/**
+ * 手机号一键登录。
+ * 接口：`POST /api/auth/phone-login`
+ *
+ * <p>⚠️ 手机号登录的账号**没有 openid**，因此发起小程序支付时后端会明确拒绝
+ * （微信小程序支付必须要 openid）。这是产品层面的已知边界，不是 bug ——
+ * 页面把后端的提示原样展示即可，见 `api/pay.ts` 的注释。
+ */
+export function phoneLogin(payload: { code: string }): Promise<LoginResult> {
+  return post<LoginResult>(
+    `${AUTH_API_PREFIX}/phone-login`,
+    payload,
     { auth: false, toast: false },
   )
 }

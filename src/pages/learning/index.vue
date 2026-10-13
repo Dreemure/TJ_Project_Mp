@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LearningItem } from '@/api/learning'
+import type { LearningItem, LearningOverview } from '@/api/learning'
 
 /**
  * 学习中心（我的课程）。
@@ -9,11 +9,17 @@ import type { LearningItem } from '@/api/learning'
  * <h3>为什么把"已学完"单独一个页签</h3>
  * 在学的课要突出"继续学习"这个动作，已学完的课没有这个动作可做（只能复习）。
  * 混在一个列表里会让两种卡片承载不同的操作，用户每次都要先分辨。
+ *
+ * <h3>进度条用的是服务端算好的百分比</h3>
+ * `progressPercent`（0~100 整数）由后端 `GET /api/learning/my-courses` 返回。
+ * 页面**不再自己算** `learned / total`：同一个算法在四端各写一遍，
+ * 迟早出现"小程序显示 87%、门户显示 88%"，而且这种差异没人会去查。
+ * 除法与取整只发生在服务端一处。
  */
-import { computed, ref } from 'vue'
-import { coverColor, formatPrice } from '@/api/course'
+import { computed, reactive, ref } from 'vue'
+import { coverColor } from '@/api/course'
 import { fetchMyLearning } from '@/api/learning'
-import { fromNow } from '@/utils/datetime'
+import { DATE_FORMAT, formatTime, fromNow } from '@/utils/datetime'
 
 const TABS = [
   { key: 'learning', label: '在学' },
@@ -24,19 +30,62 @@ type TabKey = (typeof TABS)[number]['key']
 
 const activeTab = ref<TabKey>('learning')
 
-const overview = fetchMyLearning()
+/**
+ * 两个页签的数据。
+ *
+ * <p>用 `reactive` 而不是 `ref`：模板里要写 `overview[t.key].length` 直接取计数，
+ * `ref` 的话得处处 `.value`（模板里虽然会自动解包，但 `overview[t.key]` 这种
+ * 动态取值会绕开解包，属于典型的"看起来能用、偶尔 undefined"）。
+ */
+const overview = reactive<LearningOverview>({ learning: [], finished: [] })
+
+/** 加载中：用来区分"还没拉到"与"真的没有课程"，否则会先闪一下空态 */
+const loading = ref(true)
 
 const list = computed<LearningItem[]>(() => overview[activeTab.value])
 
-/** 学习进度百分比（0~100，取整） */
-function progressPercent(item: LearningItem): number {
-  if (!item.totalSections) {
-    return 0
+/**
+ * 拉我的课程。
+ *
+ * <p>⚠️ 这个接口**必须登录**（后端挂了 `authGuard`）。未登录进来会拿到 401，
+ * 请求层统一处理成"清 token + 跳登录页"，所以这里 catch 住即可，
+ * 不要再自己弹一次提示（会变成两个 toast 叠在一起）。
+ */
+async function load(): Promise<void> {
+  loading.value = true
+  try {
+    const data = await fetchMyLearning()
+    overview.learning = data.learning
+    overview.finished = data.finished
   }
-  return Math.min(100, Math.round((item.learnedSections / item.totalSections) * 100))
+  catch {
+    // 保持空列表，让页面落到空态；原因已由请求层提示
+  }
+  finally {
+    loading.value = false
+  }
 }
 
-function goCourse(id: number): void {
+void load()
+
+/**
+ * 有效期文案。
+ *
+ * <p>用后端给的 `expired`（按 `expireTime` **实时**判断）而不是自己比较时间：
+ * 小程序的设备时间可能不准，用本地时间判断"过没过期"会在时钟偏移的用户那里出错。
+ * `expireTime` 为 null 表示永久有效（后端用 `valid_duration <= 0` 表达）。
+ */
+function expireText(item: LearningItem): string {
+  if (item.expired) {
+    return '已过期'
+  }
+  if (!item.expireTime) {
+    return '永久有效'
+  }
+  return `有效期至 ${formatTime(item.expireTime, DATE_FORMAT.date)}`
+}
+
+function goCourse(id: string): void {
   uni.navigateTo({ url: `/pages/course/detail?id=${id}` })
 }
 
@@ -79,28 +128,33 @@ function goFindCourse(): void {
     <view v-if="list.length" class="list">
       <view
         v-for="item in list"
-        :key="item.id"
+        :key="item.courseId"
         class="item card"
         hover-class="item--active"
-        @click="goCourse(item.id)"
+        @click="goCourse(item.courseId)"
       >
-        <view class="item__cover" :style="{ backgroundColor: coverColor(item.id) }" />
+        <view class="item__cover" :style="{ backgroundColor: coverColor(item.courseId) }" />
         <view class="item__body">
-          <text class="item__name">{{ item.name }}</text>
-          <text class="item__sub">{{ item.teacher }} · {{ formatPrice(item.price) }}</text>
+          <text class="item__name">{{ item.courseName }}</text>
+          <text class="item__sub">{{ expireText(item) }}</text>
 
           <!-- 进度条：已学完的不显示"还剩多少"，只显示已完成 -->
           <view class="progress">
             <view class="progress__track">
-              <view class="progress__fill" :style="{ width: `${progressPercent(item)}%` }" />
+              <view class="progress__fill" :style="{ width: `${item.progressPercent}%` }" />
             </view>
             <text class="progress__text">
               {{ item.learnedSections }}/{{ item.totalSections }} 节 ·
-              {{ item.lastLearnTime ? fromNow(item.lastLearnTime) : '未开始' }}
+              {{ item.latestLearnTime ? fromNow(item.latestLearnTime) : '未开始' }}
             </text>
           </view>
         </view>
       </view>
+    </view>
+
+    <!-- 加载中：还没拉到数据时不能下"没有课程"的结论 -->
+    <view v-else-if="loading" class="empty">
+      <text class="empty__title">加载中…</text>
     </view>
 
     <!-- 空态 -->

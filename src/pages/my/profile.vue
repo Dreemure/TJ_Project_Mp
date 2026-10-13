@@ -8,6 +8,11 @@
  * 手机号是账号唯一标识（改它等于换账号，要走专门的换绑流程 + 验证码），
  * 角色是权限数据（用户不能自己改）。把它们做成只读并给出说明，
  * 比放一个点了会失败的输入框更清楚。
+ *
+ * <h3>保存写的是哪张表</h3>
+ * `PUT /api/profile` 写的是小程序后端自己的 `tj_user.mp_account`，
+ * **不会**改 Java 侧的 `tj_user.user_detail` —— 同一个用户在两边的昵称
+ * 可能不同，这是**有意**的（各自维护），不要为了"看起来同步"去两边互相写。
  */
 import { computed, ref } from 'vue'
 
@@ -22,7 +27,15 @@ const nickname = ref(userStore.userInfo?.name ?? '')
 /** 头像地址（只展示；换头像要走上传，见下方说明） */
 const avatar = computed(() => userStore.userInfo?.icon ?? '')
 
-const roleName = computed(() => userStore.userInfo?.roleName || '学员')
+/**
+ * 角色名。
+ *
+ * <p>⚠️ 这是个**写死的展示值**：小程序后端的账号模型里没有"角色"这个概念
+ * （`mp_account` 只有 `linked` —— 是否已按手机号关联到 Java 侧的老账号）。
+ * 与其编一个字段，不如就用中性文案；真要做角色展示，
+ * 得先在后端把"小程序账号 → 角色"的关系建起来。
+ */
+const roleName = '学员'
 const cellPhone = computed(() => userStore.userInfo?.cellPhone || '未绑定')
 
 /** 昵称长度上限，与门户/后台的校验口径一致 */
@@ -47,7 +60,7 @@ async function handleSave(): Promise<void> {
 
   saving.value = true
   try {
-    // TODO 接口：`PUT /user/v2/users`（当前后端接口需要 token，登录链路补齐后即可调通）
+    // 真实接口：`PUT /api/profile`（PATCH 语义，只提交要改的字段）
     await updateUser({ name })
     userStore.setUserInfo({ ...userStore.userInfo, name })
     uni.showToast({ title: '保存成功', icon: 'success' })

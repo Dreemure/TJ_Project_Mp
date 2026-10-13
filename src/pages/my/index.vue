@@ -1,18 +1,23 @@
 <script setup lang="ts">
+import { onShow } from '@dcloudio/uni-app'
 /**
  * 「我的」页（tabBar 第二项）。
  *
- * 结构：用户信息卡 → 我的学习（数据概览）→ 功能列表 → 退出登录。
+ * 结构：用户信息卡 → 我的学习（数据概览）→ 功能列表。
  *
  * <h3>关于登录态</h3>
- * 小程序端**尚未接入登录**（`stores/user.ts` 已存在但还没有换取 code2session 的后端接口）。
- * 所以这里按"未登录 / 已登录"两种状态渲染：
- *   - 未登录：头像与昵称显示占位，点击跳登录（接口就绪后接上）；
- *   - 已登录：读 `userStore` 展示真实信息。
- * 这样接口一接上就能直接出内容，不用回头改模板。
+ * 按"未登录 / 已登录"两种状态渲染：
+ *   - 未登录：头像与昵称显示占位，点击跳登录；
+ *   - 已登录：读 `userStore` 展示真实信息，并在**每次页面显示时刷新一次**。
+ *
+ * <p>为什么要在 `onShow` 里刷新：这个页面的数据来自登录时写进 store 的快照。
+ * 如果账号在别处被改（改了昵称、被禁用），页面会一直显示旧值；
+ * 账号被禁用时更需要尽早发现 —— 那一次请求会拿到 401，
+ * 请求层统一清 token + 跳登录，用户不会对着一个"看起来已登录"的页面点半天。
  */
 import { computed } from 'vue'
 
+import { getCurrentUser } from '@/api/user'
 import { useUserStore } from '@/stores/user'
 
 const userStore = useUserStore()
@@ -22,10 +27,33 @@ const isLoggedIn = computed<boolean>(() => userStore.isLoggedIn)
 
 const displayName = computed<string>(() => userStore.userInfo?.name || '未登录')
 const displayDesc = computed<string>(() =>
-  isLoggedIn.value ? userStore.userInfo?.roleName || '学员' : '点击登录，同步学习记录',
+  isLoggedIn.value ? '学员' : '点击登录，同步学习记录',
 )
 
-/** 学习数据概览。TODO 接口：`GET /learning/v2/user/statistics` 之类的统计接口 */
+/**
+ * 刷新账号信息。
+ *
+ * <p>失败的两种情况都不该打扰用户：网络抖动（静默）、token 失效（请求层已经
+ * 清 token 并跳登录页了，这里再弹一次就是重复提示）。所以整个 catch 是空的，
+ * 但要写出来 —— 不写的话未处理的 rejection 会在小程序端打印一坨看不懂的日志。
+ */
+async function refreshUser(): Promise<void> {
+  if (!userStore.isLoggedIn) {
+    return
+  }
+  try {
+    userStore.setUserInfo(await getCurrentUser())
+  }
+  catch {
+    // 见上：静默失败
+  }
+}
+
+onShow(() => {
+  void refreshUser()
+})
+
+/** 学习数据概览。TODO 接口：后端目前没有学习统计端点（只有我的课程列表） */
 interface StatItem {
   label: string
   value: number

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CourseCard } from '@/api/course'
+import type { Category, CourseCard } from '@/api/course'
 import { onPageScroll } from '@dcloudio/uni-app'
 
 /**
@@ -7,17 +7,17 @@ import { onPageScroll } from '@dcloudio/uni-app'
  *
  * 结构：自绘导航栏（含搜索入口） → 分类快捷入口 → 精品好课 → 新课推荐 → 底部安全区。
  *
- * 数据全部来自 `@/api/course`（当前是占位数据，但**集中在一处**，
- * 且函数签名与真实接口一致）—— 页面里不再各自写一份 mock，
- * 否则接接口时会漏掉页面。详见该文件头部关于"为什么现在不发真实请求"的说明。
+ * 数据全部来自 `@/api/course`，**已经是真实请求**（打的是小程序自己的后端
+ * `TJ_Project_Mp_Server`，不是 Java 网关）。课程与分类接口在后端是"可选登录"的，
+ * 所以未登录也能出内容 —— 首页不会因为没登录而空白。
  */
 import { computed, ref } from 'vue'
 import {
+  courseMeta,
   fetchBestCourses,
   fetchCategories,
   fetchNewCourses,
   formatPrice,
-
 } from '@/api/course'
 
 /* ------------------------------------------------------------------
@@ -53,8 +53,10 @@ onPageScroll((event) => {
 /** 图标底色：与分类一一对应，纯色块占位，避免为占位引入图片资源 */
 const CATEGORY_COLORS = ['#2080f7', '#27ba9b', '#e19a30', '#ff734f']
 
+const categories = ref<Category[]>([])
+
 const quickEntries = computed(() =>
-  fetchCategories()
+  categories.value
     .slice(0, 4)
     .map((c, i) => ({ ...c, color: CATEGORY_COLORS[i % CATEGORY_COLORS.length]! })),
 )
@@ -62,8 +64,38 @@ const quickEntries = computed(() =>
 /* ------------------------------------------------------------------
    3. 课程数据
    ------------------------------------------------------------------ */
-const bestCourses: CourseCard[] = fetchBestCourses()
-const newCourses: CourseCard[] = fetchNewCourses()
+const bestCourses = ref<CourseCard[]>([])
+const newCourses = ref<CourseCard[]>([])
+
+/**
+ * 并发拉首页三块数据。
+ *
+ * <p>用 `Promise.allSettled` 而不是 `all`：三块内容互相独立，
+ * 让"推荐位挂了"连带把"分类入口"也清空是没道理的。
+ * 失败的块保持空数组（页面显示空态），而不是整页报错。
+ *
+ * <p>请求层已经统一 toast 过错误了，这里只负责不让异常冒到 setup 外面
+ * （setup 里未捕获的 rejection 在小程序端会打印一段很难看懂的错误）。
+ */
+async function loadHome(): Promise<void> {
+  const [cats, best, fresh] = await Promise.allSettled([
+    fetchCategories(),
+    fetchBestCourses(),
+    fetchNewCourses(),
+  ])
+  if (cats.status === 'fulfilled') {
+    categories.value = cats.value
+  }
+  if (best.status === 'fulfilled') {
+    bestCourses.value = best.value
+  }
+  if (fresh.status === 'fulfilled') {
+    newCourses.value = fresh.value
+  }
+}
+
+// 首页不依赖路由参数，setup 阶段直接发起（不需要 onLoad 那层间接）
+void loadHome()
 
 /* ------------------------------------------------------------------
    4. 跳转
@@ -72,8 +104,8 @@ function goSearch(): void {
   uni.navigateTo({ url: '/pages/search/index' })
 }
 
-/** 分类入口：跳到课程列表页并按分类过滤 */
-function goCategory(categoryId: number): void {
+/** 分类入口：跳到课程列表页并按分类过滤（id 是字符串，原样进 URL） */
+function goCategory(categoryId: string): void {
   uni.navigateTo({ url: `/pages/course/list?categoryId=${categoryId}` })
 }
 
@@ -82,7 +114,7 @@ function goCourseList(): void {
   uni.navigateTo({ url: '/pages/course/list' })
 }
 
-function goCourse(id: number): void {
+function goCourse(id: string): void {
   uni.navigateTo({ url: `/pages/course/detail?id=${id}` })
 }
 </script>
@@ -140,8 +172,7 @@ function goCourse(id: number): void {
           <view class="course__body">
             <text class="course__name">{{ item.name }}</text>
             <view class="course__meta">
-              <text class="course__sub">{{ item.teacher }}</text>
-              <text class="course__sub">{{ item.sold }} 人在学</text>
+              <text class="course__sub">{{ courseMeta(item) }}</text>
             </view>
             <text class="course__price" :class="item.price === 0 ? 'course__price--free' : ''">
               {{ formatPrice(item.price) }}
@@ -169,8 +200,7 @@ function goCourse(id: number): void {
           <view class="course__body">
             <text class="course__name">{{ item.name }}</text>
             <view class="course__meta">
-              <text class="course__sub">{{ item.teacher }}</text>
-              <text class="course__sub">{{ item.sold }} 人在学</text>
+              <text class="course__sub">{{ courseMeta(item) }}</text>
             </view>
             <text class="course__price" :class="item.price === 0 ? 'course__price--free' : ''">
               {{ formatPrice(item.price) }}

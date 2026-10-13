@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CourseCard } from '@/api/course'
+import type { Category, CourseCard } from '@/api/course'
 import { onLoad, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 
 /**
@@ -10,8 +10,10 @@ import { onLoad, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
  * <h3>分页是"真分页"而不是"一次取回再切片"</h3>
  * 之前是 `all.slice(0, page * size)` —— 数据全在内存里，看不出分页交互的真实问题
  * （比如"加载中"与"没有更多"的边界、翻页时列表跳动）。
- * 现在走 {@link fetchCoursePage}，签名与后端分页接口一致
- * （`pageNo` / `pageSize` / `total` / `hasMore`），接真实接口时只改那个函数。
+ * 现在走 {@link fetchCoursePage}，参数与后端分页接口一致
+ * （`pageNo` / `pageSize` / `total` / `hasMore`），且 `hasMore` 由
+ * `pageNo * pageSize < total` 算出 —— 不依赖后端可能缺失的 `pages` 字段
+ * （详见 `api/types.ts` 里那条注释）。
  *
  * <h3>三个必须处理的边界</h3>
  * <ol>
@@ -22,17 +24,21 @@ import { onLoad, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
  *   <li><b>列表不满一屏时 `onReachBottom` 也会触发</b>：`hasMore` 为 false 必须直接返回，
  *       否则会在"没有更多"之后继续请求。</li>
  * </ol>
+ *
+ * <h3>⚠️ 分类 id 是字符串，不要 Number()</h3>
+ * 雪花 id 转数字会丢精度 → 后端按一个不存在的分类查，**不报错**，只是列表为空。
+ * 路由参数也一样（`?categoryId=1001` 拿到的就是字符串 `'1001'`）。
  */
 import { ref } from 'vue'
 import {
-
+  courseMeta,
   coverColor,
   fetchCategories,
   fetchCoursePage,
   formatPrice,
 } from '@/api/course'
 
-/** 每页条数。真实接口建议 10~20；占位数据铺了 60 条，取 10 能翻 6 页 */
+/** 每页条数。后端上限 50，10 条一页在真机上滚动手感合适 */
 const PAGE_SIZE = 10
 
 /**
@@ -49,10 +55,11 @@ definePage({
   },
 })
 
-const categories = fetchCategories()
+/** 一级分类（后端返回全部级层，这里固定只取 level=1，见 api/course.ts 的注释） */
+const categories = ref<Category[]>([])
 
 /** 当前选中的分类 id；null 表示「全部」 */
-const activeCategory = ref<number | null>(null)
+const activeCategory = ref<string | null>(null)
 
 type SortKey = 'default' | 'new' | 'hot'
 
@@ -92,8 +99,7 @@ async function loadPage(options: { reset?: boolean } = {}): Promise<void> {
   loading.value = true
   try {
     const nextPage = options.reset ? 1 : pageNo.value + 1
-    // TODO 接口：把下面这行换成 await get(`${SEARCH_API_PREFIX}/v2/courses/portal`, {...})
-    const page = fetchCoursePage({
+    const page = await fetchCoursePage({
       categoryId: activeCategory.value ?? undefined,
       sort: activeSort.value,
       pageNo: nextPage,
@@ -124,11 +130,23 @@ async function reload(): Promise<void> {
 }
 
 onLoad((options) => {
-  // 支持从首页分类入口带参进来：/pages/course/list?categoryId=2
-  const raw = Number(options?.categoryId)
-  if (Number.isFinite(raw) && raw > 0) {
-    activeCategory.value = raw
+  // 支持从首页分类入口带参进来：/pages/course/list?categoryId=1001
+  // ⚠️ URL 参数是字符串，而后端要的 categoryId 本来就是字符串 —— 原样用，
+  // 千万不要像以前那样 Number()（雪花 id 一转就丢精度，表现为"该分类下暂无课程"）
+  const categoryId = options?.categoryId
+  if (categoryId) {
+    activeCategory.value = String(categoryId)
   }
+
+  // 分类与第一页并发拉：分类栏慢一点不影响列表先出来
+  void fetchCategories()
+    .then((list) => {
+      categories.value = list
+    })
+    .catch(() => {
+      // 分类拉不到不影响浏览列表（请求层已提示），此时只剩「全部」一个标签
+      categories.value = []
+    })
   void reload()
 })
 
@@ -144,7 +162,7 @@ onPullDownRefresh(async () => {
   uni.stopPullDownRefresh()
 })
 
-function selectCategory(id: number | null): void {
+function selectCategory(id: string | null): void {
   if (activeCategory.value === id) {
     return
   }
@@ -160,7 +178,7 @@ function selectSort(key: SortKey): void {
   void reload()
 }
 
-function goCourse(id: number): void {
+function goCourse(id: string): void {
   uni.navigateTo({ url: `/pages/course/detail?id=${id}` })
 }
 
@@ -228,8 +246,7 @@ function goBack(): void {
         <view class="course__body">
           <text class="course__name">{{ item.name }}</text>
           <view class="course__meta">
-            <text class="course__sub">{{ item.teacher }}</text>
-            <text class="course__sub">{{ item.sold }} 人在学</text>
+            <text class="course__sub">{{ courseMeta(item) }}</text>
           </view>
           <text class="course__price" :class="item.price === 0 ? 'course__price--free' : ''">
             {{ formatPrice(item.price) }}
