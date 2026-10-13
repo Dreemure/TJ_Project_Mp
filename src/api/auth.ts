@@ -62,8 +62,29 @@ export interface MpAccount {
 /** 登录结果（`/api/auth/wx-login` 与 `/api/auth/phone-login` 同形） */
 export interface LoginResult {
   token: string
-  /** token 有效期（秒），后端默认 7 天 */
+  /** 访问令牌有效期（秒）。短 TTL（默认 30 分钟）+ refresh 轮换，见下 */
   expiresIn: number
+  /**
+   * 刷新令牌（一次性，30 天）。`null` = 服务端本次没能签发
+   * （它的存储依赖 Redis，Redis 不可用时后端选择"照常登录、只是没有续期能力"）。
+   *
+   * <p>⚠️ 前端不要自己拿它去调 `/api/auth/refresh`：续期逻辑**只有一处**，
+   * 在 `utils/request.ts` 的单飞刷新里。另起一套的后果很严重 ——
+   * refresh token 是一次性的且带重放检测，两个地方同时刷会互相作废，
+   * 并让后端判定"凭证泄露"从而吊销整条会话链（用户被强制下线）。
+   */
+  refreshToken: string | null
+  /** refresh 有效期（秒）；没有 refreshToken 时为 0 */
+  refreshExpiresIn: number
+  userInfo: MpAccount
+}
+
+/** 刷新接口（`POST /api/auth/refresh`）的返回：与登录同形，同样是一对令牌 */
+export interface RefreshResult {
+  token: string
+  expiresIn: number
+  refreshToken: string
+  refreshExpiresIn: number
   userInfo: MpAccount
 }
 

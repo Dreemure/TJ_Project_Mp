@@ -61,14 +61,19 @@ function requireAgree(): boolean {
 }
 
 /**
- * 登录成功后的收尾：存 token + 存账号信息 + 回上一页。
+ * 登录成功后的收尾：存**一对**令牌 + 存账号信息 + 回上一页。
  *
  * <p>⚠️ 这里**不再**多打一次 `/api/auth/me`：登录响应里已经带了完整的账号信息
  * （`userInfo`），再拉一次就是白多一个往返。需要"重新拉最新资料"的场景
  * （例如「我的」页每次显示时刷新）走 `getCurrentUser()`。
+ *
+ * <p>⚠️ `refreshToken` 必须一起存：只存 access token 的话，30 分钟后所有请求
+ * 会因为没有东西可刷新而直接跳登录页 —— 用户会以为"这个 App 老是掉线"。
+ * 后端在 Redis 不可用时会把 `refreshToken` 返回成 `null`（照常登录、只是不能续期），
+ * 这里如实按 null 存，不编造。
  */
 function afterLogin(result: LoginResult): void {
-  userStore.setToken(result.token)
+  userStore.setTokens(result.token, result.refreshToken)
   userStore.setUserInfo(toUserInfo(result.userInfo))
 
   uni.showToast({ title: '登录成功', icon: 'success' })

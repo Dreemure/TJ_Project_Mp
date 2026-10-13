@@ -31,6 +31,7 @@ import un from '@uni-helper/uni-network'
 
 import { getApiHost, isDebug } from '@/config/env'
 import { useUserStore } from '@/stores/user'
+import { ensureFreshSession } from '@/utils/request'
 import { isWeixinMiniProgram } from './auth'
 import { PAY_API_PREFIX } from './prefix'
 
@@ -102,13 +103,31 @@ payClient.interceptors.request.use((config) => {
 function unwrapPay<T>(body: unknown, action: string): T {
   const envelope = body as ApiEnvelope<T> | undefined | null
   if (!envelope || typeof envelope.code !== 'number') {
-    throw new Error(`${action}失败：服务端返回格式不符预期`)
+    throw new PayApiError(0, `${action}失败：服务端返回格式不符预期`)
   }
   if (envelope.code !== 200) {
     // 后端的 msg 已经写成可读的一句话（如"服务端未配置微信支付凭据：缺 WXPAY_API_KEY"）
-    throw new Error(envelope.msg || `${action}失败（${envelope.code}）`)
+    throw new PayApiError(envelope.code, envelope.msg || `${action}失败（${envelope.code}）`)
   }
   return envelope.data as T
+}
+
+/**
+ * 支付链路的业务异常。
+ *
+ * <p>带 `code` 是为了让上层能区分"**没登录/登录过期**（401）"与其它业务失败 ——
+ * 前者可以刷新令牌后重试，后者重试没有意义。用裸 `Error` 的话，
+ * 调用方只能去正则匹配中文文案来判断，那是必然会腐烂的写法。
+ * `message` 仍然是后端那句给用户看的话，页面照旧直接展示。
+ */
+export class PayApiError extends Error {
+  readonly code: number
+
+  constructor(code: number, message: string) {
+    super(message)
+    this.name = 'PayApiError'
+    this.code = code
+  }
 }
 
 /**
@@ -132,7 +151,7 @@ function unwrapPay<T>(body: unknown, action: string): T {
  *       兜一次信封 —— 两条路取到的是同一个信封，解包逻辑只有 `unwrapPay` 一份。</li>
  * </ul>
  */
-async function callPay<T>(action: string, run: () => Promise<{ data?: unknown }>): Promise<T> {
+async function attemptPay<T>(action: string, run: () => Promise<{ data?: unknown }>): Promise<T> {
   let res: { data?: unknown } | undefined
   let failure: unknown
   try {
@@ -153,6 +172,42 @@ async function callPay<T>(action: string, run: () => Promise<{ data?: unknown }>
   }
 
   return unwrapPay<T>(res?.data, action)
+}
+
+/**
+ * 支付链路入口：**401 时刷新一次令牌并重试一次**。
+ *
+ * <h3>为什么支付这条链路也要接刷新（而不是只让 `utils/request.ts` 管）</h3>
+ * 访问令牌的 TTL 是 30 分钟。用户在课程页停留久了再点"立即购买"，
+ * 预下单很可能正好撞上访问令牌过期 —— 不接刷新的表现是
+ * 弹一句"请先登录后再操作"，而用户**明明登录着**，这是最让人困惑的一类提示。
+ *
+ * <h3>⚠️ 复用的是 `utils/request.ts` 的**单飞**，不是新写一套</h3>
+ * refresh token 一次性 + 后端带重放检测：两条链路各刷各的，
+ * 就是两个并发刷新用同一个 token → 一个成功、一个被判重放 →
+ * **整条会话链吊销**，用户在下单中途被踢下线。所以这里只能调
+ * {@link ensureFreshSession}（全局唯一的单飞入口）。
+ *
+ * <p>刷新失败（凭证真过期 / 网络问题）时**不吞错**：把原始 401 的 msg 抛出去，
+ * 让页面照常提示。重试只做一次，避免在服务端持续 401 时变成循环。
+ */
+async function callPay<T>(action: string, run: () => Promise<{ data?: unknown }>): Promise<T> {
+  try {
+    return await attemptPay<T>(action, run)
+  }
+  catch (e) {
+    if (!(e instanceof PayApiError) || e.code !== 401) {
+      throw e
+    }
+    if (!(await ensureFreshSession())) {
+      throw e
+    }
+    if (isDebug()) {
+      // eslint-disable-next-line no-console -- 受 isDebug() 控制，生产不执行
+      console.debug(`[pay] ${action}遇到 401，已刷新令牌并重试一次`)
+    }
+    return attemptPay<T>(action, run)
+  }
 }
 
 /** 小程序调起支付所需参数（对应后端 `MiniAppPayParams`，直接交给 `uni.requestPayment`） */

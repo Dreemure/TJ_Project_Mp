@@ -52,16 +52,46 @@ TJ_Project_Mp/
 
 1. **token 自动注入**：从 Pinia store 取，放在 `Authorization` 头；
 2. **统一响应解包**：后端返回 `{ code, msg, data }`，这里判断 `code` 并把 `data` 抛给调用方；
-3. **401 单独处理**：**单飞（single-flight）** —— 多个请求同时 401 时只触发一次登出/跳登录，
-   避免重复弹窗与重复跳转（这是并发请求下最容易出的体验问题）；
-4. **调试日志**：用 `console.debug` 且带 `eslint-disable-next-line no-console`
+3. **401 处理：先续期、再登出（都是单飞）**
+   - **续期**：访问令牌只有 30 分钟。收到 401 时，用 `refreshToken` 调
+     `POST /api/auth/refresh` 换新的一对令牌，然后**重放原请求**（用户无感）；
+   - **单飞（single-flight）**：并发 401 只发**一次**刷新，所有等待者共享结果。
+     ⚠️ 这不是优化而是**正确性要求** —— 后端的 refresh token 是一次性 + 带重放检测的，
+     并发各刷各的会让后端判定凭证泄露并**吊销整条会话链**（用户被强制下线）；
+   - 只有**刷新失败**（凭证真失效）才清 token + 跳登录，且只跳一次；
+     刷新遇到**网络异常**（transient）时保留登录态，不把用户踢下线；
+4. **429 限流**：给出"操作过于频繁，请 N 秒后再试"的可读提示（秒数来自后端 `Retry-After`），
+   **不自动重试**（自动重试只会让限流变成"延迟更久的限流"）；
+5. **调试日志**：用 `console.debug` 且带 `eslint-disable-next-line no-console`
    （本项目 eslint 只允许 `warn`/`error`）。
+
+> 支付那条链路（`api/pay.ts`）自己不做刷新，而是复用 `ensureFreshSession()` ——
+> 单飞入口**全局只有一处**，两条链路各写一套就会互相作废。
+>
+> 这套逻辑的实测（并发 401 只刷一次、刷新失败才登出、429 不重试）见
+> `test/request-refresh.check.ts`，跑法：`pnpm run check:request`。
 
 ### 2.3 路径前缀的约定
 
-`api/prefix.ts` 里的常量与**用户端 `TJ_Project_Protal` 逐字一致**
-（如 `/course/v2/courses`）。这样两端调同一个后端接口时，
-路径不会因为"手抄"而写错；将来后端调整前缀，改一处即可对齐。
+> ⚠️ **这里原先写的是"与用户端 `TJ_Project_Protal` 逐字一致"，那是过期的。**
+> 小程序改为直连自己的后端之后，两者的前缀**是故意不同的** ——
+> 照抄门户那份只会得到 404。
+
+`api/prefix.ts` 现在是**小程序后端（Elysia）路由表的镜像**：
+
+| | 用户端（Java 网关） | 小程序（Elysia） |
+|:--|:--|:--|
+| 课程 | `/course/v2/courses`（网关 `StripPrefix=1`） | **`/api/course/list`** |
+| 用户资料 | `/user/v2/users/me` | **`/api/profile/`** |
+| 订单 | `/trade/**` | **`/api/order/**`** |
+| 前缀来源 | `tj-gateway` 的路由表 | `TJ_Project_Mp_Server` 的 `new Elysia({ prefix })` |
+
+**权威清单**是 `TJ_Project_Mp_Server/docs/api.md`；两边逐项差异见
+`TJ_Project_Mp_Server/docs/diff-vs-java.md` §2.1。
+
+**为什么保留 `API_PREFIX` 这个中间量**：后端所有业务路由都在 `/api` 下，
+写成一个常量后"改前缀"只有一处；各分组常量拼出来是 `/api/course` 这种完整值，
+接口文件直接拿去用，不需要再关心前缀怎么来的。
 
 ## 三、与后端的边界
 

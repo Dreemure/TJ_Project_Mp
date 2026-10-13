@@ -55,16 +55,45 @@ export const useUserStore = defineStore(
      */
     const token = ref('')
 
+    /**
+     * 刷新令牌（对应后端 `POST /api/auth/login*` 返回的 `refreshToken`）。
+     *
+     * <h3>它和后端的关系</h3>
+     * 后端签发的是"短 TTL 访问令牌 + 30 天有效的一次性 refresh token"。
+     * 访问令牌过期后由 `utils/request.ts` 自动拿它去换新的一对
+     * （换完旧的立刻失效，所以**并发刷新必须单飞**，否则会互相作废、
+     * 还会触发后端的重放检测把整条会话链吊销 → 用户被强制下线）。
+     *
+     * <h3>⚠️ 安全边界（如实说明，不要读成"它是安全的"）</h3>
+     * 它和 `token` 存在**同一个明文 Storage** 里（小程序的 Storage 没有加密、
+     * 也没有 Keychain/Keystore 可用）。也就是说：
+     *   · 能读到 `token` 的攻击者，**必然也能读到这个 refreshToken**；
+     *   · 它不会因为"更长命"而更值钱 —— 两者的泄露面完全重合。
+     * 它真正的价值不在"存得安全"，而在两件事：
+     *   1. **访问令牌可以做到很短**（30 分钟），从而把泄露窗口从 7 天压到 30 分钟；
+     *   2. 服务端能**吊销**它（一次性 + 重放检测），而 JWT 天生做不到。
+     * 换句话说：它换来的是"可吊销 + 短窗口"，不是"更抗偷"。
+     */
+    const refreshToken = ref('')
+
     /** 用户资料；未登录或尚未拉取时为 null */
     const userInfo = ref<UserInfo | null>(null)
 
     /** 是否已登录 —— 全项目统一用这个判断，不要在页面里各写各的 */
     const isLoggedIn = computed<boolean>(() => token.value !== '')
 
-    function setToken(value: string): void {
-      token.value = value
+    /**
+     * 写入一对令牌（登录成功、以及自动刷新成功后调用）。
+     *
+     * ⚠️ 两个令牌必须**一起写**：只写 access token 而忘了 refresh token，
+     * 表现是"30 分钟后被踢下线、且刷新永远失败"，而且不会有任何报错 ——
+     * 这属于最难查的一类问题，所以这里做成一个不可分割的操作。
+     */
+    function setTokens(accessToken: string, refresh: string | null): void {
+      token.value = accessToken
+      refreshToken.value = refresh ?? ''
       // 持久化交给 pinia 插件（`persist: true`），这里不用手写 storage
-      uni.setStorageSync(TOKEN_KEY, value)
+      uni.setStorageSync(TOKEN_KEY, accessToken)
     }
 
     function setUserInfo(value: UserInfo | null): void {
@@ -74,14 +103,16 @@ export const useUserStore = defineStore(
     /** 清空登录态（退出登录 / token 失效时调用） */
     function clear(): void {
       token.value = ''
+      refreshToken.value = ''
       userInfo.value = null
       uni.removeStorageSync(TOKEN_KEY)
     }
 
-    return { token, userInfo, isLoggedIn, setToken, setUserInfo, clear }
+    return { token, refreshToken, userInfo, isLoggedIn, setTokens, setUserInfo, clear }
   },
   {
     // 持久化到本地存储：小程序重启后仍保持登录
+    // （`token` 与 `refreshToken` 都在这一份 state 里，所以两者一起被持久化）
     persist: true,
   },
 )
