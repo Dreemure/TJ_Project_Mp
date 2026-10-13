@@ -71,9 +71,15 @@ importers:
       dayjs:
         specifier: ^1.11.23
         version: 1.11.23
+      fast-querystring:
+        specifier: ^1.1.2
+        version: 1.1.2
       js-sha3:
         specifier: ^0.13.0
         version: 0.13.0
+      lodash.merge:
+        specifier: ^4.6.2
+        version: 4.6.2
       pinia:
         specifier: 2.2.4
         version: 2.2.4(typescript@5.9.3)(vue@3.4.21(typescript@5.9.3))
@@ -86,6 +92,9 @@ importers:
       scss:
         specifier: ^0.2.4
         version: 0.2.4
+      statuses-es:
+        specifier: ^2.0.6
+        version: 2.0.6
       unocss:
         specifier: ^66.9.2
         version: 66.9.2(vite@5.2.8(@types/node@25.9.5)(sass@1.64.2)(terser@5.51.2))

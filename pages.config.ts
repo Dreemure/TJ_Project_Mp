@@ -18,6 +18,15 @@ export default defineUniPages({
   },
 
   /**
+   * ⚠️ 这里**不要**手写 `pages` 数组 —— 页面路由由 `vite-plugin-uni-pages`
+   * 按 `src/pages/**` 的文件结构自动生成（这是本项目采用文件式路由的前提）。
+   * 手写会与自动收集的结果冲突。
+   *
+   * 页面级配置（如 `enablePullDownRefresh`）写在**页面文件内部**的 `definePage` 宏里，
+   * 例如 `src/pages/course/list.vue` —— 那样配置跟着页面走，不会散落两处。
+   */
+
+  /**
    * 底部标签栏。
    *
    * ⚠️ 两个硬性约束（改配置时会撞上，先写在这里）：

@@ -1,15 +1,21 @@
 /**
  * 课程数据源（**当前为占位数据**）。
  *
- * <h3>为什么这里不是真实请求</h3>
- * 后端网关的免认证白名单（`tj-gateway` 的 `tj.auth.exclude-path`）只放行登录、
- * 文档这类接口，`/search/**` 与 `/course/**` 都**要求带 token**。
- * 而小程序端的登录流程还没接（要后端提供 code2session 换 token 的接口），
- * 所以现在发真实请求会一律 401。
+ * <h3>为什么这里仍然不是真实请求</h3>
+ * 前提已经变了两处：小程序端现在**有了请求层**（`utils/request.ts`）
+ * 和**登录页**（`pages/login/index.vue`，对应后端 `/auth/v2/accounts/wx/login`）。
+ * 但这些课程接口（`/search/**`、`/course/**`）**不在网关免认证白名单里**，
+ * 必须带有效 token。而小程序的登录链路还有待补齐的部分：
+ * <ul>
+ *   <li>手机号一键登录：缺 access_token 缓存与 `getuserphonenumber` 调用；</li>
+ *   <li>微信一键登录：缺 user 表的 openid 字段与按 openid 查询/绑定。</li>
+ * </ul>
+ * 也就是说 —— **登录接口已就绪，但还拿不到 token**，所以这里继续用占位数据。
+ * 详见 `TJ_Project_Api/docs/miniapp-login.md`。
  *
- * 与其把 401 当成"没数据"，这里用一个集中的占位模块把**页面结构与交互**先做完，
- * 并把每个函数对应的真实接口写在注释里。接口就绪后的改动范围是**这一个文件**：
- * 把函数体从"返回常量"改成"调 `request()`"，页面一行都不用动。
+ * <h3>接口就绪后要改什么</h3>
+ * 改动范围**只有这一个文件**：把每个函数体从"返回常量"改成"调 `request()`"，
+ * 页面一行都不用动（所有占位数据都必须走这里，页面里不许再复制一份）。
  *
  * <h3>字段命名对齐后端</h3>
  * 类型按照后端 VO 定义（`CourseVO` / `TrendingItemVO` 等），
@@ -18,6 +24,8 @@
  * ⚠️ 不要把这个文件里的数据当成真实业务数据，也不要在页面里再复制一份 ——
  *    所有占位数据都必须走这里，否则接接口时会漏掉页面。
  */
+
+import { padIndex } from '@/utils/datetime'
 
 /* ------------------------------------------------------------------
    类型定义（对齐后端 VO）
@@ -186,6 +194,82 @@ export function fetchCourseList(options: {
   return list
 }
 
+/** 分页结果（与后端分页响应 `PageVO` 的形状对齐） */
+export interface CoursePage {
+  list: CourseCard[]
+  /** 当前页码（1 起） */
+  pageNo: number
+  pageSize: number
+  /** 总条数 */
+  total: number
+  /** 是否还有下一页 */
+  hasMore: boolean
+}
+
+/**
+ * 分页查询课程（供**无限加载**使用）。
+ *
+ * TODO 接口：`GET /search/v2/courses/portal?key=&categoryId=&pageNo=&pageSize=`
+ *     真实实现就是把参数原样透传给后端，再把 `PageVO` 映射成 {@link CoursePage}。
+ *
+ * <h3>占位数据怎么模拟"永远有下一页"</h3>
+ * 真实环境课程成千上万，翻不到底；而占位数据只有 6 条，如果老老实实返回
+ * 6 条就结束了，"无限加载"的交互根本验不出来。所以这里的做法是：
+ * <ol>
+ *   <li>先用筛选条件得到基础集合；</li>
+ *   <li>再把基础集合**循环复制**到 `SIMULATED_TOTAL` 条，并给每次复制出来的课程
+ *       生成新的 id 与略微变化的报名人数；</li>
+ *   <li>然后按 `pageNo` 正常切片。</li>
+ * </ol>
+ * 这样"上拉加载 → 返回下一页 → 直到 total 才提示没有更多"的**完整交互链路**
+ * 现在就能跑通，接真实接口时把这一段删掉即可（它被限制在这一个函数里）。
+ */
+const SIMULATED_TOTAL = 60
+
+export function fetchCoursePage(options: {
+  keyword?: string
+  categoryId?: number
+  sort?: 'default' | 'new' | 'hot'
+  pageNo?: number
+  pageSize?: number
+} = {}): CoursePage {
+  const { pageNo = 1, pageSize = 10 } = options
+
+  const base = fetchCourseList(options)
+
+  // 把基础集合铺到 SIMULATED_TOTAL 条；base 为空时直接返回空页
+  const expanded: CourseCard[] = []
+  if (base.length > 0) {
+    for (let round = 0; expanded.length < SIMULATED_TOTAL; round++) {
+      base.forEach((course) => {
+        if (expanded.length >= SIMULATED_TOTAL)
+          return
+        expanded.push(
+          round === 0
+            ? course
+            : {
+                ...course,
+                // id 必须唯一：列表的 key 用它，重复会让小程序渲染错乱
+                id: course.id + (round + 1) * 1000,
+                sold: course.sold + round * 37,
+              },
+        )
+      })
+    }
+  }
+
+  const start = (pageNo - 1) * pageSize
+  const list = expanded.slice(start, start + pageSize)
+
+  return {
+    list,
+    pageNo,
+    pageSize,
+    total: expanded.length,
+    hasMore: start + list.length < expanded.length,
+  }
+}
+
 /**
  * 课程详情。
  * TODO 接口：`GET /course/v2/courses/{id}`
@@ -214,7 +298,7 @@ export function fetchCourseSections(id: number): CourseSection[] {
   const chapterCount = Math.max(2, Math.ceil(total / perChapter))
 
   return Array.from({ length: chapterCount }, (_, ci) => ({
-    name: `第 ${String(ci + 1).padStart(2, '0')} 章 · ${
+    name: `第 ${padIndex(ci + 1)} 章 · ${
       ['环境准备与快速上手', '核心语法与常用 API', '进阶特性与原理', '项目实战与部署'][ci % 4]
     }`,
     chapters: Array.from({ length: perChapter }, (_, si) => ({
@@ -266,9 +350,12 @@ export function formatPrice(price: number): string {
   return price === 0 ? '免费' : `¥${(price / 100).toFixed(2)}`
 }
 
-/** 秒 → 「12:34」 */
-export function formatDuration(seconds: number): string {
-  const m = Math.floor(seconds / 60)
-  const s = seconds % 60
-  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
-}
+/**
+ * 秒 → 「12:34」。
+ *
+ * <p>曾经是手写 `Math.floor(seconds / 60)` + `padStart`，现已统一走 `dayjs.duration`
+ * （见 `utils/datetime.ts`）。这里**转出去**而不是让各页面改 import 路径：
+ * 时长格式化在语义上属于"课程"这个领域概念，页面从 `@/api/course` 拿是合理的，
+ * 而具体实现（dayjs）是实现细节，不该泄漏到页面。
+ */
+export { formatDuration } from '@/utils/datetime'

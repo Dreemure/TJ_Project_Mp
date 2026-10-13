@@ -7,7 +7,10 @@ type _LocationUrl =
   "/pages/index" |
   "/pages/course/detail" |
   "/pages/course/list" |
+  "/pages/learning/index" |
+  "/pages/login/index" |
   "/pages/my/index" |
+  "/pages/my/profile" |
   "/pages/search/index";
 
 interface NavigateToOptions {

@@ -45,7 +45,9 @@ interface MenuItem {
 }
 
 const menuItems: MenuItem[] = [
-  { key: 'course', label: '我的课程', url: '/pages/course/list' },
+  // 已经做好的页面直接给 url；没有 url 的表示目标页还没做，
+  // 点击会给出明确提示（而不是静默无反应，那会让人以为点击失效）
+  { key: 'course', label: '我的课程', url: '/pages/learning/index' },
   { key: 'order', label: '我的订单' },
   { key: 'note', label: '我的笔记' },
   { key: 'qa', label: '我的问答' },
@@ -54,22 +56,30 @@ const menuItems: MenuItem[] = [
 ]
 
 function handleLogin(): void {
-  // TODO 接登录页：uni.navigateTo({ url: '/pages/login/index' })
-  uni.showToast({ title: '登录功能待接入', icon: 'none' })
+  uni.navigateTo({ url: '/pages/login/index' })
 }
 
 function handleMenu(item: MenuItem): void {
+  // 未登录时，除「关于我们」外都先引导登录 —— 这些页面全依赖账号数据，
+  // 让用户先点进去再看空数据是更差的体验
+  if (!isLoggedIn.value && item.key !== 'about') {
+    handleLogin()
+    return
+  }
   if (item.url) {
     uni.navigateTo({ url: item.url })
     return
   }
-  // 明确告知"还没做"，而不是点了没反应 —— 后者会让人以为点击失效
   uni.showToast({ title: `${item.label} 待接入`, icon: 'none' })
 }
 
+/** 点用户卡：未登录去登录页，已登录进个人资料 */
 function handleUserTap(): void {
-  if (!isLoggedIn.value)
+  if (!isLoggedIn.value) {
     handleLogin()
+    return
+  }
+  uni.navigateTo({ url: '/pages/my/profile' })
 }
 </script>
 

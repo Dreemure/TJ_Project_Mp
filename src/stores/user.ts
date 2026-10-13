@@ -18,6 +18,14 @@ export interface UserInfo {
   roleName?: string
   /** 手机号 */
   cellPhone?: string
+  /**
+   * 用户在本小程序下的 openid。
+   *
+   * <p>⚠️ 后端 user 表**目前还没有这个字段**，所以现在恒为 undefined。
+   * 保留声明是为了让"微信支付需要 openid"这条依赖在类型层面可见 ——
+   * 拿到它需要先补齐登录链路（见 `TJ_Project_Api/docs/miniapp-login.md`）。
+   */
+  openId?: string
 }
 
 /** localStorage 里存 token 的键名；与门户/后台保持同一约定 */

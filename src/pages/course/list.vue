@@ -1,28 +1,53 @@
 <script setup lang="ts">
 import type { CourseCard } from '@/api/course'
-import { onLoad, onReachBottom } from '@dcloudio/uni-app'
+import { onLoad, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 
 /**
  * 课程列表页。
  *
- * 结构：分类横向滚动标签 → 排序栏 → 课程卡片列表 → 上拉加载更多。
+ * 结构：分类横向滚动标签 → 排序栏 → 课程卡片列表 → 上拉加载更多 / 下拉刷新。
  *
- * <h3>为什么用「上拉加载」而不是一次返回全部</h3>
- * 真实接口是分页的（`pageNo` / `pageSize`），页面结构必须按分页来做，
- * 否则接接口时整页要重写。占位数据只有 6 条，所以这里用**每页 4 条**模拟翻页 ——
- * 这样"加载更多"和"没有更多了"两个状态现在就能看到效果。
+ * <h3>分页是"真分页"而不是"一次取回再切片"</h3>
+ * 之前是 `all.slice(0, page * size)` —— 数据全在内存里，看不出分页交互的真实问题
+ * （比如"加载中"与"没有更多"的边界、翻页时列表跳动）。
+ * 现在走 {@link fetchCoursePage}，签名与后端分页接口一致
+ * （`pageNo` / `pageSize` / `total` / `hasMore`），接真实接口时只改那个函数。
+ *
+ * <h3>三个必须处理的边界</h3>
+ * <ol>
+ *   <li><b>并发加载</b>：上拉可能连续触发，用 `loading` 挡住，
+ *       否则会重复请求同一页并把数据插两遍；</li>
+ *   <li><b>切换分类/排序时必须清空已有列表</b>：只重置页码不清空，
+ *       旧数据会与新数据混在一起；</li>
+ *   <li><b>列表不满一屏时 `onReachBottom` 也会触发</b>：`hasMore` 为 false 必须直接返回，
+ *       否则会在"没有更多"之后继续请求。</li>
+ * </ol>
  */
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import {
 
   coverColor,
   fetchCategories,
-  fetchCourseList,
+  fetchCoursePage,
   formatPrice,
 } from '@/api/course'
 
-/** 每页条数（占位数据少，取小值以便看到翻页效果） */
-const PAGE_SIZE = 4
+/** 每页条数。真实接口建议 10~20；占位数据铺了 60 条，取 10 能翻 6 页 */
+const PAGE_SIZE = 10
+
+/**
+ * 页面级配置。
+ *
+ * ⚠️ `enablePullDownRefresh` 是**页面级**开关，只写 `onPullDownRefresh` 回调
+ * 是不生效的 —— 页面里看不到下拉圈，而且**不会报错**（这类"静默不生效"最难查）。
+ * 用 `definePage` 宏声明而不是写进 `pages.config.ts`：配置跟着页面走，不会散落两处。
+ */
+definePage({
+  style: {
+    enablePullDownRefresh: true,
+    backgroundColorContent: '#f5f6f8',
+  },
+})
 
 const categories = fetchCategories()
 
@@ -39,56 +64,100 @@ const SORTS: { key: SortKey, label: string }[] = [
 
 const activeSort = ref<SortKey>('default')
 
-/** 已加载的页码（1 起） */
-const page = ref(1)
+/** 已加载的课程（累加） */
+const courses = ref<CourseCard[]>([])
 
-/** 全量结果（分类+排序变化时重算），分页只是从中切片 */
-const all = computed<CourseCard[]>(() =>
-  fetchCourseList({
-    categoryId: activeCategory.value ?? undefined,
-    sort: activeSort.value,
-  }),
-)
+/** 当前已加载到第几页（1 起） */
+const pageNo = ref(0)
 
-const visible = computed<CourseCard[]>(() => all.value.slice(0, page.value * PAGE_SIZE))
+/** 总条数（后端返回，用于"共 N 门"与判断到底） */
+const total = ref(0)
 
 /** 是否还有下一页 */
-const hasMore = computed<boolean>(() => visible.value.length < all.value.length)
+const hasMore = ref(true)
 
-/** 加载态：真实场景由请求驱动，这里用一个短延迟让"加载中"能被看到 */
+/** 加载中：串行化请求，避免上拉连续触发时重复加载同一页 */
 const loading = ref(false)
+
+/** 取一页并追加（reset=true 时替换） */
+async function loadPage(options: { reset?: boolean } = {}): Promise<void> {
+  if (loading.value) {
+    return
+  }
+  // 没有更多时直接返回 —— 列表不满一屏也会触发 onReachBottom，这里必须挡住
+  if (!options.reset && !hasMore.value) {
+    return
+  }
+
+  loading.value = true
+  try {
+    const nextPage = options.reset ? 1 : pageNo.value + 1
+    // TODO 接口：把下面这行换成 await get(`${SEARCH_API_PREFIX}/v2/courses/portal`, {...})
+    const page = fetchCoursePage({
+      categoryId: activeCategory.value ?? undefined,
+      sort: activeSort.value,
+      pageNo: nextPage,
+      pageSize: PAGE_SIZE,
+    })
+
+    pageNo.value = page.pageNo
+    total.value = page.total
+    hasMore.value = page.hasMore
+    courses.value = options.reset ? page.list : [...courses.value, ...page.list]
+  }
+  catch {
+    // 失败时不要把 hasMore 置 false —— 否则用户再上拉也不会重试
+    uni.showToast({ title: '加载失败，请下拉重试', icon: 'none' })
+  }
+  finally {
+    loading.value = false
+  }
+}
+
+/** 重新加载（分类/排序变化、下拉刷新都用它） */
+async function reload(): Promise<void> {
+  // 必须先清空：只重置页码的话旧数据会和新数据混在一起
+  courses.value = []
+  pageNo.value = 0
+  hasMore.value = true
+  await loadPage({ reset: true })
+}
 
 onLoad((options) => {
   // 支持从首页分类入口带参进来：/pages/course/list?categoryId=2
   const raw = Number(options?.categoryId)
-  if (Number.isFinite(raw) && raw > 0)
+  if (Number.isFinite(raw) && raw > 0) {
     activeCategory.value = raw
+  }
+  void reload()
 })
 
-/** 上拉触底加载下一页 */
+/** 上拉触底：加载下一页 */
 onReachBottom(() => {
-  if (!hasMore.value || loading.value)
-    return
-  loading.value = true
-  // 模拟网络延迟；接真实接口后换成 await request(...)
-  setTimeout(() => {
-    page.value += 1
-    loading.value = false
-  }, 300)
+  void loadPage()
+})
+
+/** 下拉刷新：整页重置 */
+onPullDownRefresh(async () => {
+  await reload()
+  // 必须手动结束，否则下拉圈会一直转（小程序不会自动关）
+  uni.stopPullDownRefresh()
 })
 
 function selectCategory(id: number | null): void {
-  if (activeCategory.value === id)
+  if (activeCategory.value === id) {
     return
+  }
   activeCategory.value = id
-  page.value = 1
+  void reload()
 }
 
 function selectSort(key: SortKey): void {
-  if (activeSort.value === key)
+  if (activeSort.value === key) {
     return
+  }
   activeSort.value = key
-  page.value = 1
+  void reload()
 }
 
 function goCourse(id: number): void {
@@ -97,9 +166,12 @@ function goCourse(id: number): void {
 
 function goBack(): void {
   const pages = getCurrentPages()
-  if (pages.length > 1)
+  if (pages.length > 1) {
     uni.navigateBack()
-  else uni.reLaunch({ url: '/pages/index' })
+  }
+  else {
+    uni.reLaunch({ url: '/pages/index' })
+  }
 }
 </script>
 
@@ -140,13 +212,13 @@ function goBack(): void {
       >
         {{ s.label }}
       </view>
-      <text class="sorts__count">共 {{ all.length }} 门</text>
+      <text class="sorts__count">共 {{ total }} 门</text>
     </view>
 
     <!-- 列表 -->
     <view class="list">
       <view
-        v-for="item in visible"
+        v-for="item in courses"
         :key="item.id"
         class="course card"
         hover-class="course--active"
@@ -166,12 +238,18 @@ function goBack(): void {
       </view>
     </view>
 
-    <!-- 加载态 / 到底提示。空结果也要有明确文案，不能只留白 -->
+    <!--
+      底部三态要分清。首次加载不能显示"已经到底" ——
+      那会让用户以为真的没课。
+    -->
     <view class="foot">
-      <text v-if="loading" class="foot__text">加载中…</text>
-      <text v-else-if="!all.length" class="foot__text">该分类下暂无课程</text>
+      <view v-if="loading" class="foot__loading">
+        <view class="foot__spinner" />
+        <text class="foot__text">加载中…</text>
+      </view>
+      <text v-else-if="!courses.length" class="foot__text">该分类下暂无课程</text>
       <text v-else-if="hasMore" class="foot__text">上拉加载更多</text>
-      <text v-else class="foot__text">没有更多了</text>
+      <text v-else class="foot__text">已经到底啦，共 {{ total }} 门课程</text>
     </view>
 
     <view class="safe-bottom" />
@@ -302,9 +380,31 @@ function goBack(): void {
   padding: 32rpx 0;
 }
 
+.foot__loading {
+  display: flex;
+  align-items: center;
+}
+
 .foot__text {
   font-size: 24rpx;
   color: var(--color-text-3);
+}
+
+/* 纯 CSS 转圈：一个缺口圆环，避免为 loading 引图片或组件 */
+.foot__spinner {
+  width: 26rpx;
+  height: 26rpx;
+  margin-right: 12rpx;
+  border: 4rpx solid var(--color-border);
+  border-top-color: var(--color-main);
+  border-radius: 50%;
+  animation: foot-spin 0.8s linear infinite;
+}
+
+@keyframes foot-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .safe-bottom {

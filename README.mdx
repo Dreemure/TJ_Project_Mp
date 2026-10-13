@@ -1,49 +1,87 @@
-# 天玑学堂
+# 天玑学堂 · 小程序端
 
-自实现黑马的天机学堂小程序，基于 uniHelper、Vite、Pinia 和 u-viewPro 构建，vite-plugin-uni-pages提供基于文件系统的路由。
+自实现黑马「天机学堂」的小程序端，基于 **uni-app + uni-helper 工具链 + Vite 5**，
+用 `vite-plugin-uni-pages` 做文件路由、`uview-pro` 做 UI、Pinia 做状态。
+
+> **只讲怎么跑**请直接看 [`docs/uni-helper-getting-started.md`](docs/uni-helper-getting-started.md) ——
+> 那里有完整的三步启动、7 个已知坑与排错速查。本文只给概览。
 
 ## 技术栈
 
-| 类型       | 技术                                                        |
-| :--------- | :---------------------------------------------------------- |
-| 前端框架   | uniHelper、TypeScript、Vite                                     |
-| 路由与状态 | vite-plugin-uni-pages、Pinia、Pinia Persisted State、dayjs     |
-| UI 与交互  | PrimeVue、GSAP、VueHooks Plus、scss                         |
-| 网络请求   | uni-network、qs、Httptransport                                    |
-| 安全相关   | SHA3、ECDSA、JWT                                            |
-| 工程化     | ESLint、unocss、github actions |
+| 类型 | 技术 |
+|:--|:--|
+| 运行时 | uni-app 3.0.0（目标端：**微信小程序**）、Vue 3.4、TypeScript 5.9 |
+| 构建 | Vite 5.2 + `@dcloudio/vite-plugin-uni`，脚本经 `@uni-helper/unh` 包装 |
+| 路由 | `@uni-helper/vite-plugin-uni-pages`（**文件路由**，由 `src/pages/**` 生成 `pages.json`） |
+| 状态 | Pinia 2.2 + `pinia-plugin-persistedstate` |
+| UI | **uview-pro**（唯一的 UI 库）、UnoCSS、scss |
+| 请求 | **`@uni-helper/uni-network`**（支付接口用它）、uni 原生 `uni.request`（通用请求层） |
+| 时间 | **dayjs**（含 `duration` / `relativeTime` 插件） |
+| 工程化 | ESLint 10（`@uni-helper/eslint-config`）、`vue-tsc`、Vitest |
+
+> ⚠️ **没有** PrimeVue / GSAP / vue-hooks-plus / Httptransport / SHA3 / ECDSA。
+> 前三个是**用户端（Protal）**与**管理端（Admin）**的技术栈，后三个已随死代码清理删除。
+> 本表的这份说明是刻意写的 —— `README` 早期版本曾把用户端的技术栈错抄到这里。
 
 ## 功能模块
 
-### 小程序页面
+| 模块 | 页面 | 说明 |
+|:--|:--|:--|
+| 首页 | `pages/index` | 推荐内容展示 |
+| 课程 | `pages/course/list`、`pages/course/detail` | 列表（**下拉刷新 + 触底加载更多**）、详情（**小程序支付**） |
+| 搜索 | `pages/search/index` | 关键词搜索 |
+| 学习 | `pages/learning/index` | 在学 / 已学完（Tab 切换、进度条） |
+| 登录 | `pages/login/index` | **微信一键登录** + **手机号一键登录**（`open-type="getPhoneNumber"`） |
+| 我的 | `pages/my/index`、`pages/my/profile` | 个人中心、资料编辑 |
 
-| 模块 | 说明               |
-| :--- | :----------------- |
-| 首页 | 专业推荐等内容展示 |
+## 快速开始
 
-## 目录结构
-
-```txt
-src
-├── assets              # 全局样式与静态资源
-├── pages               # 页面组件
-│   └── index.vue       # 小程序首页
-├── request             # 接口请求封装
-├── router              # 路由配置
-├── stores              # Pinia 状态管理
-├── utils               # 通用工具函数
-├── App.vue
-└── main.ts
-```
-
-## 常用命令
-
-```bash
+```powershell
 pnpm install
-pnpm dev
-pnpm build
-pnpm test:unit
-pnpm test:e2e
-pnpm lint
+pnpm dev                                        # H5 预览 http://localhost:5173
+
+# 构建微信小程序（直调 uni CLI，绕开 unh 的依赖检查）
+node_modules\.bin\uni.cmd build -p mp-weixin    # 产物 dist/build/mp-weixin
 ```
 
+用微信开发者工具打开 `dist/build/mp-weixin`。
+⚠️ 开发者工具需**已登录**（否则报 `errcode=41001`）；`appid` 是占位值，真机预览需换成你自己的。
+
+## 接口与后端
+
+小程序**不经过 Java 网关**，而是连**独立的 Elysia 后端**（`TJ_Project_Mp_Server`）：
+
+```
+小程序 ──HTTPS + JWT──> TJ_Project_Mp_Server（Elysia + Node.js cluster）
+                            └──直连共享──> MySQL / Redis
+```
+
+后端地址在 `src/config/env.ts` 里按环境配置（开发默认 `http://127.0.0.1:10010`）。
+
+**为什么单独一个后端**：小程序的诉求（微信登录换 openid、手机号解密、微信支付二次签名、
+以及"独立的迭代节奏"）与 Java 那套为服务间通信设计的栈错配；
+分开之后小程序侧的改动不会碰到用户端与管理端。
+
+## 安全
+
+小程序端**不使用 mTLS，也不使用请求签名**——前者是平台做不到，后者是权衡后不值得做。
+完整论证（含平台限制的直接证据与替代方案）见
+[`docs/miniprogram-security.md`](docs/miniprogram-security.md)。
+
+## 文档
+
+- [`docs/uni-helper-getting-started.md`](docs/uni-helper-getting-started.md) —— **跑起来 + 踩坑**
+- [`docs/miniprogram-security.md`](docs/miniprogram-security.md) —— 安全边界
+- [`docs/project-structure.md`](docs/project-structure.md) —— 目录结构与请求层
+- [`docs/README.md`](docs/README.md) —— 文档索引
+
+## 验证命令
+
+```powershell
+pnpm run type-check    # vue-tsc --noEmit
+pnpm run lint          # eslint .
+node_modules\.bin\uni.cmd build -p mp-weixin
+node_modules\.bin\uni.cmd build -p h5
+```
+
+> **只跑 lint 不够**：模板里的类型错误 lint 查不出来，`type-check` 必须一起跑。
