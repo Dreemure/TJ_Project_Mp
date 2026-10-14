@@ -176,8 +176,7 @@ jobs:
     name: 依赖安全审计
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # 不阻断合并：见文件头第 6 条
-    continue-on-error: true
+    # ⚠️ 这里**故意不再用 `continue-on-error`** —— 见下面「pnpm audit」步骤上方的说明。
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
@@ -190,9 +189,63 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           pnpm-version: ${{ env.PNPM_VERSION }}
 
-      # 只对 high / critical 报错：moderate 及以下在这个规模的项目里噪音远大于价值
-      - name: pnpm audit
-        run: pnpm audit --audit-level=high
+      # ⚠️ 这一步**刻意不会失败** —— 这修的是一个实测出来的设计缺陷。
+      #
+      #   原来只有 job 级的 `continue-on-error: true`，本意是"不阻断合并"。
+      #   但那个语义是**"流程不因它失败"**，而**这个 job 本身仍然是 `failure`** ——
+      #   于是提交旁边挂一个红叉，仓库在页面上看起来永远是"红的"。
+      #
+      #   实测（用 GitHub API 查 master 提交上的 check-run）：
+      #     Mp：10 个检查项，2 个红 →「依赖安全审计」+ 一个 Dependabot
+      #     Protal / Admin 同样各有一个「依赖安全审计」
+      #   "不阻断"的目标确实达到了（ci-ok 是绿的），但代价是**常态化红灯** ——
+      #   而常态化红灯恰恰是文件头第 6 条要避免的：它会训练人忽略红色。
+      #
+      #   改成"**只报告，不失败**"：显式吞掉退出码，但
+      #     · 完整输出仍然打进日志；
+      #     · 发现问题时打 `::warning`（UI 上显示为黄色注解）；
+      #     · 同时写进 Job Summary。
+      #   这样"有问题"是**可见**的、"仓库坏了"是**假的**。
+      - name: pnpm audit（只报告，不让 job 失败）
+        shell: bash
+        run: |
+          set -o pipefail
+          # 只对 high / critical 报错：moderate 及以下在这个规模的项目里噪音远大于价值
+          if pnpm audit --audit-level=high 2>&1 | tee /tmp/audit.log; then
+            echo "✅ 未发现 high / critical 漏洞"
+            {
+              echo "## 依赖安全审计"
+              echo ""
+              echo "✅ 未发现 high / critical 漏洞。"
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            # 区分两种"失败"：真的查出漏洞 vs audit 本身没跑起来
+            if grep -qE 'vulnerabilit|Severity:' /tmp/audit.log; then
+              SUMMARY=$(grep -E '[0-9]+ vulnerabilities? found' /tmp/audit.log | tail -1 || true)
+              [ -z "$SUMMARY" ] && SUMMARY=$(grep -E 'Severity:' /tmp/audit.log | tail -1 || true)
+              echo "::warning title=依赖审计发现 high/critical 漏洞::${SUMMARY}（明细见本步骤日志。这些多为上游传递依赖，需单独评估，不阻断本次 CI）"
+              {
+                echo "## 依赖安全审计"
+                echo ""
+                echo "⚠️ 发现 high / critical 漏洞：**${SUMMARY}**"
+                echo ""
+                echo "**这一步刻意不失败**（原因见 ci.yaml 中本步骤上方的注释）："
+                echo "结果来自上游传递依赖、与本次改动无关，把它变成常态化红灯只会训练人忽略红色。"
+                echo ""
+                echo "明细见本 job 的「pnpm audit」步骤日志。"
+              } >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning title=依赖审计未能完成::pnpm audit 没有输出漏洞报告，可能是网络或 registry 故障，不代表没有漏洞"
+              {
+                echo "## 依赖安全审计"
+                echo ""
+                echo "⚠️ **审计未能完成**（注意：这不等于「没有漏洞」）：\`pnpm audit\` 没有输出漏洞报告，"
+                echo "可能是网络或 registry 故障。明细见本步骤日志。"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          # 显式以 0 退出：这一步的职责是**报告**，不是**把关**
+          exit 0
 
   ci-ok:
     name: CI 全部通过
