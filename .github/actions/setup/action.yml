@@ -1,0 +1,69 @@
+# 复合 Action：把「装 pnpm → 装 Node → 装依赖」这三步收成一处。
+#
+# 为什么要有它：多个 job 各自复制同样一段 setup，改一处（升 Node、加 `--prefer-offline`）
+# 就得改多处，漏一处就会出现「本地绿、CI 红」这种最难查的不一致。
+#
+# ⚠️ 调用方必须先 `actions/checkout`：复合 Action 的代码在**当前仓库**里，
+#    没有 checkout 就找不到 `./.github/actions/setup`。
+#
+# ⚠️ 版本号只有一个来源：**调用方传进来的 inputs**。
+#    本文件里的 default 只是"单独用这个 action 时"的兜底，
+#    workflow 里一律显式传 `${{ env.NODE_VERSION }}` / `${{ env.PNPM_VERSION }}`。
+
+name: 安装 Node / pnpm / 依赖
+description: 检出代码后的统一准备步骤（各 job 共用，避免重复）
+
+inputs:
+  node-version:
+    description: Node.js 版本
+    required: false
+    default: '24'
+  pnpm-version:
+    description: pnpm 版本（与本仓库 pnpm-lock.yaml 的生成版本保持一致）
+    required: false
+    default: '11.24.0'
+
+runs:
+  using: composite
+  steps:
+    # ⚠️ 必须 `@v6`：pnpm 11/12 的设置项（`devEngines` / workspace 里的
+    #    `overrides`、`catalog`、`trustPolicy` 等）在 v4 年代的 action 里不被识别。
+    #    这里显式传了 `version`，所以不依赖它去 package.json 里探测 ——
+    #    本仓库**没有**声明 `packageManager` / `devEngines`，靠探测会直接失败。
+    - name: 安装 pnpm
+      uses: pnpm/action-setup@v6
+      with:
+        version: ${{ inputs.pnpm-version }}
+
+    - name: 安装 Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        # 缓存 pnpm store；key 由 lock 文件哈希决定，lock 不变就不会白装
+        cache: pnpm
+
+    # 复合 Action 里每一步都必须显式写 shell，否则报「shell 未指定」
+    #
+    # `--frozen-lockfile`：CI 必须用锁定的版本，不允许悄悄解析出新的依赖树。
+    # 失败时给一条能直接照做的提示 —— 这个失败 99% 是「改了 package.json 但没提交
+    # 新的 pnpm-lock.yaml」，而 pnpm 只会打印 ERR_PNPM_OUTDATED_LOCKFILE 加一屏调用栈。
+    #
+    # ⚠️ 本仓库的 pnpm-workspace.yaml 配了 `trustPolicy: no-downgrade`（供应链策略），
+    #    并对 3 个"发布时间早于 trusted publisher 机制"的老包做了定点豁免。
+    #    如果 CI 在这里报信任等级问题，先看那几个豁免是不是随着依赖升级而失效了
+    #    —— 失效的豁免应该删掉，而不是放宽策略。
+    - name: 安装依赖
+      shell: bash
+      run: |
+        if ! pnpm install --frozen-lockfile; then
+          echo "::error title=依赖安装失败::pnpm install --frozen-lockfile 失败。绝大多数情况是 pnpm-lock.yaml 与 package.json 不一致（改了依赖但没提交 lock，或用了不同版本的 pnpm）。本地执行 pnpm install 后把 pnpm-lock.yaml 一起提交。"
+          exit 1
+        fi
+
+    # 把实际生效的版本打出来：版本不一致的表现往往是"某个命令参数不存在"这种间接错误，
+    # 有这一行日志就能一眼排除"CI 跑的到底是哪个 Node / pnpm"。
+    - name: 打印工具链版本
+      shell: bash
+      run: |
+        echo "node  $(node --version)"
+        echo "pnpm  $(pnpm --version)"

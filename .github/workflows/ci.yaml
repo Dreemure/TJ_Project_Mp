@@ -1,0 +1,218 @@
+# 持续集成：Lint / 类型 → 双端构建 → 依赖安全
+#
+# 设计要点（与用户端 `TJ_Project_Protal`、管理端 `TJ_Project_Admin` 的做法一致，逐条说明「为什么」）：
+#   1. `permissions` 显式降到只读：`GITHUB_TOKEN` 的默认权限随仓库设置而变，
+#      不写就可能拿到可写 token。CI 只读代码，多余权限是纯粹的供应链风险面。
+#   2. 各 job 的 setup 收在 `.github/actions/setup`，避免复制粘贴导致的不一致。
+#   3. 每个 job 都有 `timeout-minutes`：默认 360 分钟，一个卡死的 job 能白烧 6 小时额度。
+#   4. `concurrency` 取消同分支的旧运行：连续推送时不再排队跑已经过期的提交。
+#   5. `ci-ok` 是**聚合门禁**：分支保护只需要勾这一个 check，将来加减 job 不用回头改仓库设置。
+#   6. 依赖安全做成**独立 job 且不阻断**：`pnpm audit` 会因为上游刚爆出的漏洞而红，
+#      那种红与本次改动无关，阻断合并只会逼人"习惯性重跑"。
+#
+# ⚠️ 两处本仓库特有的口径，改动 CI 前务必先读：
+#
+#   A. **类型检查的通过口径是"`src/` 下 0 个错误"，不是"0 个错误"。**
+#      `vue-tsc --noEmit` 会稳定报出 **9 个** `uview-pro@0.5.18` 的第三方错误
+#      （`node_modules/.pnpm/uview-pro/...` 下的 `u-swiper.vue` / `clipboard.ts` 等），
+#      那些不是我们的代码、也无法在不 fork 上游的前提下修掉。
+#      所以这里不做"命令退出码为 0"的断言，而是**只对 `src/` 下的报错失败**，
+#      并把第三方噪声显式打印出来（可见、但不阻断）。这样：
+#        · 我们自己写的代码一旦有类型错误 → 立刻红；
+#        · 上游哪天修好了 → 日志里能看出来，不会有人误以为那 9 个是我们引入的。
+#
+#   B. **`pnpm test` 不在主流水线里跑。** 它是 `node test/run-request-check.mjs`，
+#      一套**需要真实后端**的集成检查（21 条断言：并发 401 只刷一次、refresh 轮换、
+#      transient 不登出、429 不重试…）。而后端 `TJ_Project_Mp_Server` 是**另一个仓库**，
+#      跨仓库 checkout 需要额外的 token 与权限配置 —— 与其在这里堆一个"看起来在测、
+#      其实起不来"的假绿灯步骤，不如如实说明：
+#      本地跑法见 README / docs/project-structure.md（先用假微信入口起后端，再 `pnpm test`）。
+#      真正的集成验证由 `TJ_Project_Mp_Server` 仓库的 CI 承担（它自带 MySQL/Redis 服务容器）。
+#
+#   C. **构建用 `uni` 而不是 `unh`。** 本仓库 `build` 脚本是 `unh build`（uni-helper 的包装层），
+#      它会在构建前做一次环境探测、可能触发额外的 install 流程；CI 里直接调 `uni build`
+#      更可控、也更快。两端（mp-weixin / h5）都要构建 —— 小程序是主目标，
+#      H5 用来兜住"只在某一端才暴露的模板/样式错误"。
+
+name: CI
+
+on:
+  push:
+    # 默认分支可能是 master 或 main，两个都放行，避免"推了不跑"
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+# 显式最小权限：CI 只读代码，不需要写 issue / 包 / 部署
+permissions:
+  contents: read
+
+# 同一分支连续推送时取消上一次未完成的运行
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # ⚠️ 这两个值是**唯一来源**，复合 Action 的 inputs 由下面各 job 显式传入。
+  #    Node 取 24（与用户端/管理端一致）；pnpm 取 11.24.0 ——
+  #    本仓库**没有**声明 `packageManager` / `devEngines`，所以版本只能靠这里显式钉住，
+  #    不能指望 action 去 package.json 里探测（探测不到会直接失败）。
+  NODE_VERSION: '24'
+  PNPM_VERSION: '11.24.0'
+
+jobs:
+  quality:
+    name: 代码质量（Lint / 类型）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          # 本工作流不推送任何东西，不把 token 留在 .git/config 里
+          persist-credentials: false
+
+      - name: 准备环境
+        uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          pnpm-version: ${{ env.PNPM_VERSION }}
+
+      - name: ESLint
+        run: pnpm run lint
+
+      # 见文件头 A：口径是「src/ 下 0 个错误」，不是「命令退出码 0」
+      - name: 类型检查（口径：src/ 下 0 个错误）
+        shell: bash
+        run: |
+          set -o pipefail
+          # 先别让非零退出码中断流程 —— 我们要自己判定"哪些错误算数"
+          pnpm run type-check 2>&1 | tee /tmp/typecheck.log || true
+
+          SRC_ERRORS=$(grep -cE '^src[/\\].*error TS' /tmp/typecheck.log || true)
+          TOTAL_ERRORS=$(grep -cE 'error TS' /tmp/typecheck.log || true)
+          THIRD_PARTY_ERRORS=$((TOTAL_ERRORS - SRC_ERRORS))
+
+          echo "::group::类型检查汇总"
+          echo "总报错       : ${TOTAL_ERRORS}"
+          echo "src/ 下报错  : ${SRC_ERRORS}"
+          echo "第三方报错   : ${THIRD_PARTY_ERRORS}（已知：uview-pro@0.5.18）"
+          echo "::endgroup::"
+
+          if [ "$THIRD_PARTY_ERRORS" -gt 0 ]; then
+            echo "::group::第三方依赖的报错（不阻断 CI，仅记录）"
+            grep -E 'error TS' /tmp/typecheck.log | grep -vE '^src[/\\]' || true
+            echo "::endgroup::"
+            echo "::notice title=第三方类型错误::以上报错来自 node_modules（uview-pro@0.5.18），不是本仓库代码。若数量变化说明依赖升级了，请同步更新 .github/workflows/ci.yaml 里的说明。"
+          fi
+
+          if [ "$SRC_ERRORS" -gt 0 ]; then
+            echo "::group::src/ 下的类型错误（必须修）"
+            grep -E '^src[/\\].*error TS' /tmp/typecheck.log || true
+            echo "::endgroup::"
+            echo "::error title=类型检查失败::src/ 下有 ${SRC_ERRORS} 个类型错误"
+            exit 1
+          fi
+
+          echo "✅ src/ 下 0 个类型错误"
+
+  build:
+    name: 构建（mp-weixin / h5）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 准备环境
+        uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          pnpm-version: ${{ env.PNPM_VERSION }}
+
+      # 详见文件头 C：直接调 uni，绕开 unh 包装层
+      - name: 构建小程序（mp-weixin）
+        run: pnpm exec uni build -p mp-weixin
+
+      - name: 校验小程序产物
+        shell: bash
+        run: |
+          set -e
+          APP_JSON=$(find dist -type d -name 'mp-weixin' | head -n 1)
+          if [ -z "$APP_JSON" ]; then echo "::error::没有找到 dist/**/mp-weixin 产物目录"; find dist -maxdepth 3 -type d; exit 1; fi
+          echo "产物目录: $APP_JSON"
+          test -f "$APP_JSON/app.json" || { echo "::error::缺少 app.json —— 小程序产物不完整"; exit 1; }
+          test -f "$APP_JSON/app.js"   || { echo "::error::缺少 app.js"; exit 1; }
+          test -f "$APP_JSON/app.wxss" || { echo "::error::缺少 app.wxss"; exit 1; }
+          echo "--- 产物结构 ---"
+          ls -la "$APP_JSON"
+          echo "--- app.json 页面清单 ---"
+          cat "$APP_JSON/app.json"
+
+      - name: 构建 H5
+        run: pnpm exec uni build -p h5
+
+      - name: 校验 H5 产物
+        shell: bash
+        run: |
+          set -e
+          INDEX=$(find dist -type d -name 'h5' | head -n 1)
+          if [ -z "$INDEX" ]; then echo "::error::没有找到 dist/**/h5 产物目录"; find dist -maxdepth 3 -type d; exit 1; fi
+          test -f "$INDEX/index.html" || { echo "::error::缺少 H5 的 index.html"; ls -la "$INDEX"; exit 1; }
+          echo "--- H5 产物 ---"
+          ls -la "$INDEX"
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: mp-dist
+          path: dist
+          retention-days: 7
+          if-no-files-found: error
+
+  audit:
+    name: 依赖安全审计
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # 不阻断合并：见文件头第 6 条
+    continue-on-error: true
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 准备环境
+        uses: ./.github/actions/setup
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          pnpm-version: ${{ env.PNPM_VERSION }}
+
+      # 只对 high / critical 报错：moderate 及以下在这个规模的项目里噪音远大于价值
+      - name: pnpm audit
+        run: pnpm audit --audit-level=high
+
+  ci-ok:
+    name: CI 全部通过
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # 聚合门禁：任何被 needs 的 job 失败/取消，这个 job 就不会通过，分支保护据此判定。
+    # `if: always()` + 检查 needs 结果，是为了让「上游被取消」也能正确判定为不通过。
+    needs: [quality, build]
+    if: ${{ always() }}
+    steps:
+      - name: 汇总结果
+        run: |
+          echo "quality=${{ needs.quality.result }}"
+          echo "build=${{ needs.build.result }}"
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
+            echo "::error::有 job 失败"
+            exit 1
+          fi
+          if [ "${{ contains(needs.*.result, 'cancelled') }}" = "true" ]; then
+            echo "::error::有 job 被取消"
+            exit 1
+          fi
+          echo "全部通过"
