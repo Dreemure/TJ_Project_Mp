@@ -3,7 +3,7 @@ import { fileURLToPath, URL } from 'node:url'
 import ComponentPlaceholder from '@binbinji/vite-plugin-component-placeholder'
 import Uni from '@uni-helper/plugin-uni'
 import Components from '@uni-helper/vite-plugin-uni-components'
-import { uViewProResolver, ZPagingResolver } from '@uni-helper/vite-plugin-uni-components/resolvers'
+import { uViewProResolver } from '@uni-helper/vite-plugin-uni-components/resolvers'
 import UniLayouts from '@uni-helper/vite-plugin-uni-layouts'
 import UniManifest from '@uni-helper/vite-plugin-uni-manifest'
 import UniPages from '@uni-helper/vite-plugin-uni-pages'
@@ -23,7 +23,10 @@ export default defineConfig({
     // https://uni-helper.js.org/vite-plugin-uni-components
     Components({
       dts: true,
-      resolvers: [ZPagingResolver(), uViewProResolver()],
+      // ⚠️ 只剩 uViewPro 一个 resolver：`ZPagingResolver()` 原来挂在这里，
+      //    但全项目没有一个 `<z-paging>` 标签（已 grep 确认），
+      //    留着它只会让 z-paging 这个依赖"看起来还在用"。
+      resolvers: [uViewProResolver()],
     }),
     // https://uni-helper.js.org/vite-plugin-uni-pages
     UniPages(),

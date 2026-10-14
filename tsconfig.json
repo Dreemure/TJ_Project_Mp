@@ -26,7 +26,6 @@
       "@uni-helper/uni-types",
       "@uni-helper/vite-plugin-uni-pages",
       "vitest-environment-uniapp/types",
-      "z-paging/types",
       "uview-pro/types"
     ],
     "strict": true,

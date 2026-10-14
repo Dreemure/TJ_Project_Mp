@@ -480,8 +480,3 @@ export function post<T = unknown>(url: string, data?: unknown, options?: Request
 export function put<T = unknown>(url: string, data?: unknown, options?: RequestOptions): Promise<T> {
   return request<T>(url, { ...options, method: 'PUT', data })
 }
-
-/** 语法糖：DELETE */
-export function del<T = unknown>(url: string, params?: RequestOptions['params'], options?: RequestOptions): Promise<T> {
-  return request<T>(url, { ...options, method: 'DELETE', params })
-}

@@ -4,7 +4,7 @@ import type { LearningItem, LearningOverview } from '@/api/learning'
 /**
  * 学习中心（我的课程）。
  *
- * 结构：页签（在学 / 已学完）→ 课程卡（带进度条）→ 空态。
+ * 结构：页签（在学 / 已学完）→ 课程卡（带进度条）→ 空态 →「加载更多」。
  *
  * <h3>为什么把"已学完"单独一个页签</h3>
  * 在学的课要突出"继续学习"这个动作，已学完的课没有这个动作可做（只能复习）。
@@ -15,6 +15,12 @@ import type { LearningItem, LearningOverview } from '@/api/learning'
  * 页面**不再自己算** `learned / total`：同一个算法在四端各写一遍，
  * 迟早出现"小程序显示 87%、门户显示 88%"，而且这种差异没人会去查。
  * 除法与取整只发生在服务端一处。
+ *
+ * <h3>为什么有「加载更多」（这一条是补的，原来会静默截断）</h3>
+ * 后端这个接口是**分页**的（每页上限 50），原实现只请求 `pageNo: 1` 就收工：
+ * 学习记录超过 50 条的用户，列表和页签计数都会**悄悄少一截**，页面上没有任何提示。
+ * 现在改成"第一页 + 按需加载下一页"，并且把"已加载 N / 共 M 条"明确写在列表尾部 ——
+ * 数字可以少，但不能让用户以为那就是全部。
  */
 import { computed, reactive, ref } from 'vue'
 import { coverColor } from '@/api/course'
@@ -42,10 +48,25 @@ const overview = reactive<LearningOverview>({ learning: [], finished: [] })
 /** 加载中：用来区分"还没拉到"与"真的没有课程"，否则会先闪一下空态 */
 const loading = ref(true)
 
+/** 已经加载到第几页（「加载更多」基于它 +1） */
+const loadedPage = ref(1)
+
+/** 服务端的总条数（已排除"课程被删除"的记录）；用来如实告诉用户"还有多少没显示" */
+const total = ref(0)
+
+/** 是否还有下一页 */
+const hasMore = ref(false)
+
+/** 正在加载下一页：挡住连续点击（否则会重复请求同一页并插入重复卡片） */
+const loadingMore = ref(false)
+
+/** 已经加载到本地、真实渲染出来的条数（两个页签合计） */
+const loadedCount = computed<number>(() => overview.learning.length + overview.finished.length)
+
 const list = computed<LearningItem[]>(() => overview[activeTab.value])
 
 /**
- * 拉我的课程。
+ * 拉我的课程（第一页）。
  *
  * <p>⚠️ 这个接口**必须登录**（后端挂了 `authGuard`）。未登录进来会拿到 401，
  * 请求层统一处理成"清 token + 跳登录页"，所以这里 catch 住即可，
@@ -54,15 +75,51 @@ const list = computed<LearningItem[]>(() => overview[activeTab.value])
 async function load(): Promise<void> {
   loading.value = true
   try {
-    const data = await fetchMyLearning()
-    overview.learning = data.learning
-    overview.finished = data.finished
+    const page = await fetchMyLearning(1)
+    overview.learning = page.learning
+    overview.finished = page.finished
+    loadedPage.value = page.pageNo
+    total.value = page.total
+    hasMore.value = page.hasMore
   }
   catch {
     // 保持空列表，让页面落到空态；原因已由请求层提示
   }
   finally {
     loading.value = false
+  }
+}
+
+/**
+ * 加载下一页，**追加**到对应的页签。
+ *
+ * <p>⚠️ 必须是追加而不是替换：页签计数用的是 `overview[t.key].length`
+ * （见下面的模板），追加才能让"计数 = 列表里真的看得到的条数"这个关系一直成立。
+ * 换成"每页替换"的话，用户会看到"在学 50"却怎么翻都只有 50 条。
+ *
+ * <p>顺带按 `courseId` 去重：后端是**内存分页**（offset 切片），两次请求之间
+ * 若某门课的状态变了、排序跟着变，同一个 courseId 可能出现在两页里 ——
+ * 那时 `v-for` 的 key 会重复，是渲染层面的真问题（不是"多一条"那么轻）。
+ */
+async function loadMore(): Promise<void> {
+  if (loadingMore.value || !hasMore.value) {
+    return
+  }
+  loadingMore.value = true
+  try {
+    const page = await fetchMyLearning(loadedPage.value + 1)
+    const known = new Set([...overview.learning, ...overview.finished].map(item => item.courseId))
+    overview.learning.push(...page.learning.filter(item => !known.has(item.courseId)))
+    overview.finished.push(...page.finished.filter(item => !known.has(item.courseId)))
+    loadedPage.value = page.pageNo
+    total.value = page.total
+    hasMore.value = page.hasMore
+  }
+  catch {
+    // 失败就停在当前页：按钮还在（hasMore 没变），用户可以再点一次
+  }
+  finally {
+    loadingMore.value = false
   }
 }
 
@@ -166,6 +223,18 @@ function goFindCourse(): void {
       <text class="empty__desc">挑一门开始吧，学完会自动记在这里</text>
       <view class="empty__btn" hover-class="empty__btn--active" @click="goFindCourse">
         去找课程
+      </view>
+    </view>
+
+    <!--
+      列表尾部：还有没拉回来的记录时**明确说出来**并给出出口。
+      ⚠️ 判断只看 `hasMore`（不看当前页签有没有内容）：在"已学完"为空、
+      而"在学"超过一页时，用户同样需要看到"还有更多"这件事。
+    -->
+    <view v-if="!loading && hasMore" class="more">
+      <text class="more__hint">已加载 {{ loadedCount }} / {{ total }} 条学习记录</text>
+      <view class="more__btn" hover-class="more__btn--active" @click="loadMore">
+        {{ loadingMore ? '加载中…' : '加载更多' }}
       </view>
     </view>
 
@@ -347,5 +416,32 @@ function goFindCourse(): void {
 
 .safe-bottom {
   height: calc(40rpx + env(safe-area-inset-bottom));
+}
+
+/* ---- 分页尾巴（"已加载 N / M 条" + 加载更多）---- */
+.more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 24rpx 24rpx;
+}
+
+/* 这一行是"如实说明"，不是装饰：数字被截断时用户必须能看见 */
+.more__hint {
+  font-size: 22rpx;
+  color: var(--color-text-3);
+}
+
+.more__btn {
+  margin-top: 16rpx;
+  padding: 12rpx 48rpx;
+  font-size: 26rpx;
+  color: var(--color-main);
+  border: 1rpx solid var(--color-main);
+  border-radius: 40rpx;
+
+  &--active {
+    opacity: 0.85;
+  }
 }
 </style>

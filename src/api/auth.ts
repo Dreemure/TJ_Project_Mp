@@ -79,15 +79,6 @@ export interface LoginResult {
   userInfo: MpAccount
 }
 
-/** 刷新接口（`POST /api/auth/refresh`）的返回：与登录同形，同样是一对令牌 */
-export interface RefreshResult {
-  token: string
-  expiresIn: number
-  refreshToken: string
-  refreshExpiresIn: number
-  userInfo: MpAccount
-}
-
 /**
  * 调 `uni.login()` 拿 code。
  *
@@ -205,4 +196,47 @@ export function phoneLogin(payload: { code: string }): Promise<LoginResult> {
     payload,
     { auth: false, toast: false },
   )
+}
+
+/**
+ * 登出（`POST /api/auth/logout`）的返回。
+ *
+ * <p>`refreshRevoked.mode` 是**服务端真的做了什么**的如实汇报，不是提示语：
+ * `chain` = 只吊销了本机这一条会话；`all` = 把该账号所有设备的会话都吊销了；
+ * `none` = 该账号本来就没有可吊销的 refresh 会话（例如它一直没登录成功过）。
+ */
+export interface LogoutResult {
+  loggedOut: boolean
+  refreshRevoked: {
+    mode: 'chain' | 'all' | 'none'
+    chains: number
+  }
+}
+
+/**
+ * 退出登录。
+ * 接口：`POST /api/auth/logout` 🔒（需要带 access token）
+ *
+ * <h3>⚠️ 必须把**本地**的 refreshToken 一起传上去（这是这套设计里最容易搞错的一点）</h3>
+ * 后端的 `revokeSessionOnLogout(refreshToken, accountId)` 分两条完全不同的路：
+ * <ul>
+ *   <li><b>带了</b> refreshToken → `{ mode: 'chain', chains: 1 }`，**只吊销本机这一条会话**，
+ *       用户在平板/其它小程序上的登录不受影响；</li>
+ *   <li><b>没带</b> → `{ mode: 'all' }`，吊销该账号**全部** refresh 会话，
+ *       并把各条链配对的 access token jti 一并拉黑（"宁杀错不放过"的兜底）。</li>
+ * </ul>
+ * 后者是给"老客户端 / 手工调用 / 凭证已经丢了"准备的兜底。日常登出**少传这一个字段**，
+ * 结果就是"我只在这个手机上退了登录，结果其它设备也全被踢了"—— 没有报错、没有提示，
+ * 用户只会觉得"这 App 老是自己掉线"。所以调用方必须先把 store 里的 refreshToken 取出来再调。
+ *
+ * <p>⚠️ 因此**调用顺序不能反**：必须在 `userStore.clear()` **之前**调用本函数。
+ * 清完本地登录态再调，refreshToken 已经没了，只能走上面那条"全杀"的路。
+ *
+ * <p>⚠️ 本地没有 refreshToken 时（登录时 Redis 抖过、服务端没签发）只能不带 body 调 ——
+ * 那是服务端定义的兜底语义，前端不替它做决定。
+ */
+export function logout(payload?: { refreshToken?: string }): Promise<LogoutResult> {
+  // toast: false —— 失败提示由页面自己给：这里要区分"服务端会话可能没注销"这种
+  // 请求层不知道的信息，让它再弹一句会变成两个 toast 打架
+  return post<LogoutResult>(`${AUTH_API_PREFIX}/logout`, payload ?? {}, { toast: false })
 }

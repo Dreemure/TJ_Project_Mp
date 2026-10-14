@@ -105,9 +105,4 @@ export function fromNow(value: string | number | Date | null | undefined, fallba
   return Math.abs(dayjs().diff(d, 'day')) > 30 ? d.format(DATE_FORMAT.date) : d.fromNow()
 }
 
-/** 序号补零：`1` → `01`（章节标题用，不属于时间但同样是格式化，放这里便于统一） */
-export function padIndex(index: number, length = 2): string {
-  return String(index).padStart(length, '0')
-}
-
 export { dayjs }

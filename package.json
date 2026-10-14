@@ -10,8 +10,8 @@
     "type-check": "vue-tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test": "vitest",
-    "check:request": "node test/run-request-check.mjs"
+    "test": "node test/run-request-check.mjs",
+    "check:request": "pnpm test"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-5000720260410001",
@@ -31,24 +31,17 @@
     "@dcloudio/uni-mp-xhs": "3.0.0-5000720260410001",
     "@dcloudio/uni-quickapp-webview": "3.0.0-5000720260410001",
     "@uni-helper/uni-network": "^0.23.1",
-    "@uni-helper/uni-promises": "^0.2.1",
-    "@uni-helper/uni-use": "^0.19.17",
     "@vueuse/core": "9.13.0",
     "dayjs": "^1.11.23",
     "fast-querystring": "^1.1.2",
-    "js-sha3": "^0.13.0",
     "lodash.merge": "^4.6.2",
     "pinia": "2.2.4",
     "pinia-plugin-persistedstate": "^4.7.1",
-    "qs": "^6.16.0",
-    "scss": "^0.2.4",
     "statuses-es": "^2.0.6",
     "unocss": "^66.9.2",
     "uview-pro": "^0.5.17",
     "vue": "3.4.21",
-    "vue-i18n": "9.6.2",
-    "vue-router": "4.5.1",
-    "z-paging": "^2.8.8"
+    "vue-router": "4.5.1"
   },
   "devDependencies": {
     "@binbinji/vite-plugin-component-placeholder": "^0.0.15",

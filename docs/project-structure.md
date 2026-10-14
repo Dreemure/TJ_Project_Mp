@@ -6,15 +6,15 @@
 TJ_Project_Mp/
 ├── docs/                       本文档目录
 ├── src/
-│   ├── api/                    接口定义（按后端服务分组，前缀与用户端保持一致）
-│   │   ├── prefix.ts           各服务的路径前缀常量（AUTH/USER/COURSE/SEARCH/LEARNING/TRADE/PAY/REMARK）
+│   ├── api/                    接口定义（按**后端业务分组**；前缀是 Elysia 的 /api/**，与用户端**故意不同**）
+│   │   ├── prefix.ts           各分组前缀常量（API/AUTH/PROFILE/COURSE/SEARCH/LEARNING/ORDER/PAY；**没有 REMARK**，理由见文件末尾注释）
 │   │   ├── auth.ts             微信登录 / 手机号登录（uni.login + code2session）
 │   │   ├── user.ts             当前用户、更新资料
 │   │   ├── course.ts           课程列表（含分页）、详情、章节、分类
 │   │   ├── learning.ts         我的学习（在学/已学完）
 │   │   └── pay.ts              小程序支付（**走 uni-network**，见下）
 │   ├── config/
-│   │   └── env.ts              环境判断与 API host（dev 默认 127.0.0.1:10010）
+│   │   └── env.ts              环境判断与 API host（dev 默认 `http://127.0.0.1:8080`，即 **Elysia 后端**；10010 是**已废弃**的 Java 网关端口，配它只会连不上）
 │   ├── pages/                  **文件路由**：目录结构即路由，不要手写 pages 数组
 │   │   ├── index.vue           首页
 │   │   ├── course/{list,detail}.vue
@@ -29,7 +29,7 @@ TJ_Project_Mp/
 │   │   └── datetime.ts         dayjs 封装（duration / relativeTime / zh-cn）
 │   ├── static/                 静态资源
 │   ├── App.vue
-│   └── pages.config.ts         文件路由与全局样式的配置
+│   └── main.ts                 应用入口（装配 Pinia + 持久化插件，并引入 base.scss）
 ├── vite.config.ts              uni-helper 全家桶插件的装配处
 ├── uno.config.ts               原子类（**必须有 presets**，空的等于没配）
 ├── manifest.config.ts          应用清单（appid 等）
@@ -69,7 +69,17 @@ TJ_Project_Mp/
 > 单飞入口**全局只有一处**，两条链路各写一套就会互相作废。
 >
 > 这套逻辑的实测（并发 401 只刷一次、刷新失败才登出、429 不重试）见
-> `test/request-refresh.check.ts`，跑法：`pnpm run check:request`。
+> `test/request-refresh.check.ts`，跑法：**`pnpm test`**（`pnpm run check:request` 是同一个命令的别名）。
+>
+> ⚠️ 三点必看：
+> 1. 它要 `TJ_Project_Mp_Server` **真的在跑**，并按 `test/request-refresh.check.ts` 头部
+>    配好"假微信入口 + 调小的限流阈值"；服务端没起来时它会明确说"登录链路不可用"
+>    并以退出码 1 结束 —— **不会假装通过**；
+> 2. 原来的 `pnpm test` 指向 `vitest`，而 vitest 4 要 `vite/module-runner`（Vite 6+ 才有），
+>    本项目锁 Vite 5 —— 那条命令**从来没跑起来过**，等于门禁上挂着一条永远不跑的测试。
+>    现在换成上面这个真正会跑的入口（`test/index.test.ts` 那条断言模板 logo 的脚手架用例已删）；
+> 3. 检查会**真的登录一次**，因此在 `tj_user.mp_account` 留一行 mock 账号，
+>    清理 SQL 写在 `test/request-refresh.check.ts` 头部。
 
 ### 2.3 路径前缀的约定
 
@@ -107,7 +117,7 @@ TJ_Project_Mp/
 |:--|:--|
 | 认证 | Elysia **自己签发并验证 JWT**，Java 侧不参与 |
 | 请求签名 | **不做**（理由见 [miniprogram-security.md](miniprogram-security.md)） |
-| 接口前缀 | 沿用 `/auth`、`/course` 这类**与用户端一致的前缀**，便于对照与迁移 |
+| 接口前缀 | **Elysia 自己的分组前缀** `/api/auth`、`/api/course`…，**与用户端故意不同**（见 §2.3，两者逐项对照） |
 | 微信能力 | 登录（`code2session`）、手机号解密、支付二次签名**都在 Elysia 侧**，Java 侧没有 |
 
 > Java 侧也保留了一份小程序登录/支付实现（`tj-auth`、`tj-pay`），
@@ -116,8 +126,12 @@ TJ_Project_Mp/
 ## 四、改代码前值得知道的约定
 
 1. **三层样式分工**：全局 token → 页面级 → 组件级，加载顺序不能改（详见 SKILL.md）；
-2. **自绘导航栏**：`navigationStyle: 'custom'` 需要 `@uni-ku/root` 提供自定义根组件，
-   状态栏高度要用 `uni.getSystemInfoSync().statusBarHeight` 动态算，**不能写死**；
+2. **自绘导航栏**：`navigationStyle: 'custom'` 需要 `@uni-ku/root` 提供自定义根组件；
+   状态栏高度**用纯 CSS 的 `env(safe-area-inset-top)`**（见 `components/NavBar.vue`），
+   ⚠️ **不要**改成 `uni.getSystemInfoSync().statusBarHeight` —— 那个字段在 H5 与部分基础库下
+   是 0/undefined，拼出来是 `44px` 甚至 **`NaNpx`**，标题会被系统状态栏压住或整条栏塌掉；
+   而且一旦改回 JS 计算，导航栏与它下面的占位块就必须"两个地方算同一个高度"，
+   差 1px 就会把正文压掉一条缝。纯 CSS 同时解决这两件事（**这条曾经就是这样错的，别再改回去**）；
 3. **`rpx` 与 `rem` 的基准**：本项目按 uni-app 的 `rpx` 体系，改基准会导致全站尺寸漂移；
 4. **不要手写 `pages` 数组**，用 `definePage` 宏在页面里配置（见 `uni-helper-getting-started.md` 坑 4）；
 5. **`uno.config.ts` 必须有 presets**，空的 `defineConfig({})` 什么都不给（坑 5）。

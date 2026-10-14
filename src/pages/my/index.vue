@@ -3,7 +3,7 @@ import { onShow } from '@dcloudio/uni-app'
 /**
  * 「我的」页（tabBar 第二项）。
  *
- * 结构：用户信息卡 → 我的学习（数据概览）→ 功能列表。
+ * 结构：用户信息卡 → 我的学习（数据概览）→ 功能列表 → 退出登录。
  *
  * <h3>关于登录态</h3>
  * 按"未登录 / 已登录"两种状态渲染：
@@ -11,12 +11,17 @@ import { onShow } from '@dcloudio/uni-app'
  *   - 已登录：读 `userStore` 展示真实信息，并在**每次页面显示时刷新一次**。
  *
  * <p>为什么要在 `onShow` 里刷新：这个页面的数据来自登录时写进 store 的快照。
- * 如果账号在别处被改（改了昵称、被禁用），页面会一直显示旧值；
- * 账号被禁用时更需要尽早发现 —— 那一次请求会拿到 401，
- * 请求层统一清 token + 跳登录，用户不会对着一个"看起来已登录"的页面点半天。
+ * 如果账号在别处被改（改了昵称、被禁用），页面会一直显示旧值，所以要每次显示时拉一次。
+ *
+ * <p>⚠️ 被禁用的账号**不会**被自动踢下线：封禁走的是 **403**（`账号已被禁用，请联系管理员`），
+ * 而请求层只对 **401** 做"清 token + 跳登录"（403 里还有"越权"这一大类，一起跳会误伤）。
+ * 所以这个页面拿到 403 时只会弹一句后端的提示，登录态仍在 —— 这是**有意保留**的边界：
+ * 让用户看到"账号被禁用"这句话，比把他扔回登录页（然后登录再失败一次）更有用。
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
+import { logout } from '@/api/auth'
+import { fetchAllMyLearning } from '@/api/learning'
 import { getCurrentUser } from '@/api/user'
 import { useUserStore } from '@/stores/user'
 
@@ -49,21 +54,74 @@ async function refreshUser(): Promise<void> {
   }
 }
 
-onShow(() => {
-  void refreshUser()
-})
-
-/** 学习数据概览。TODO 接口：后端目前没有学习统计端点（只有我的课程列表） */
+/** 学习数据概览。数字来自 `GET /api/learning/my-courses`（本地分桶），口径见下 */
 interface StatItem {
   label: string
-  value: number
+  value: string
 }
 
-const stats: StatItem[] = [
-  { label: '在学课程', value: 0 },
-  { label: '已学完', value: 0 },
-  { label: '学习时长(时)', value: 0 },
-]
+/** 拿不到真实数字时的占位符 */
+const PLACEHOLDER = '—'
+
+/**
+ * 学习概览是否已经**真的拉到数据**。
+ *
+ * <p>⚠️ 它决定的是"显示 0 还是显示 —"。返回 0 是一句断言（"你确实一门课都没学"），
+ * 只有请求成功、且列表为空时才能这么说；请求失败或没登录时我们**不知道**有几门课，
+ * 那时显示 0 就是在编数据 —— 用户会以为自己买过的课没了。
+ */
+const statsLoaded = ref(false)
+/** 在学课程数（`status !== 2`：含未学习 / 学习中 / 已失效，与"学习中心"同一分桶规则） */
+const learningCount = ref(0)
+/** 已学完课程数（`status === 2`） */
+const finishedCount = ref(0)
+
+/**
+ * 刷新学习概览。
+ *
+ * <p>用 `fetchAllMyLearning()`（跨页）而不是只取第一页：这里要的是**总数**，
+ * 只数第一页会把"学了 80 门课"的用户显示成 50，而页面上没有任何地方能看出它被截断了。
+ *
+ * <p>失败静默：与 {@link refreshUser} 同一套理由（401 时请求层已经清 token + 跳登录，
+ * 这里再弹一次就是重复提示）。
+ */
+async function refreshStats(): Promise<void> {
+  if (!userStore.isLoggedIn) {
+    // 退出登录后必须复位，否则会把上一个人的学习数据留在页面上
+    statsLoaded.value = false
+    return
+  }
+  try {
+    const data = await fetchAllMyLearning()
+    learningCount.value = data.learning.length
+    finishedCount.value = data.finished.length
+    statsLoaded.value = true
+  }
+  catch {
+    statsLoaded.value = false
+  }
+}
+
+/**
+ * 三个统计格。
+ *
+ * <h3>「学习时长」为什么是 `—` 而不是 0</h3>
+ * 后端**没有**这个字段，而且不是"暂时没接"——`MyCourseView` 的 12 个字段里没有任何
+ * 时间累加量：`latestLearnTime` 是"最近一次学习的时间点"（不是时长），
+ * `learning_record.moment` 是"视频当前播放到第几秒"（把各课相加会把拖进度条算成学习时长）。
+ * 没有可靠口径就不填数字，这一格如实显示 `—`。真要这个指标，得先在后端加一个
+ * "按小节累计观看秒数"的字段，那是另一件事。
+ */
+const stats = computed<StatItem[]>(() => [
+  { label: '在学课程', value: statsLoaded.value ? String(learningCount.value) : PLACEHOLDER },
+  { label: '已学完', value: statsLoaded.value ? String(finishedCount.value) : PLACEHOLDER },
+  { label: '学习时长(时)', value: PLACEHOLDER },
+])
+
+onShow(() => {
+  void refreshUser()
+  void refreshStats()
+})
 
 /** 功能列表。`url` 为空表示目标页面还没做，点击会给出明确提示而不是静默无反应 */
 interface MenuItem {
@@ -108,6 +166,73 @@ function handleUserTap(): void {
     return
   }
   uni.navigateTo({ url: '/pages/my/profile' })
+}
+
+/** 是否正在退出登录：挡住"确认弹窗到接口返回"之间的重复点击 */
+const loggingOut = ref(false)
+
+/**
+ * 退出登录：二次确认 → 调接口 → **无论成功失败都清本地登录态** → 回登录页。
+ *
+ * <h3>为什么是这个顺序（每一步都不能换）</h3>
+ * <ol>
+ *   <li>二次确认：退出是**破坏性**操作（要重新登录才能看课程/订单），
+ *       小程序里误触一次的成本是"重新走一遍登录"；</li>
+ *   <li>**先取 refreshToken 再调接口**：`clear()` 之后它就没了。而带不带它
+ *       决定服务端是"只杀本机这条会话"还是"杀掉该账号全部会话"——
+ *       详见 `api/auth.ts` 的 `logout` 注释（不带 = 用户在其它设备上一起被踢）；</li>
+ *   <li>**失败也必须清本地**：只清服务端不清本地的话，用户会卡在
+ *       "页面看起来还登录着、但每个请求都 401"的状态里：资料拉不到、课程列表空、
+ *       点什么都没反应。留着一条可能没注销的服务端会话，比让用户卡在幽灵登录态里好得多，
+ *       而且这件事可以如实说出来（见下面的提示语）。</li>
+ * </ol>
+ */
+function handleLogout(): void {
+  if (loggingOut.value) {
+    return
+  }
+  uni.showModal({
+    title: '退出登录',
+    content: '退出后需要重新登录才能查看课程与订单',
+    confirmText: '退出',
+    success: (res) => {
+      if (res.confirm) {
+        void doLogout()
+      }
+    },
+  })
+}
+
+async function doLogout(): Promise<void> {
+  loggingOut.value = true
+
+  const { refreshToken } = userStore
+  /** 服务端是否也算退干净了 —— 只影响提示语，不影响"清本地 + 回登录页"这两个动作 */
+  let revoked = false
+  try {
+    await logout(refreshToken ? { refreshToken } : undefined)
+    revoked = true
+  }
+  catch {
+    // 失败原因由请求层提示（401 它会顺手清 token）；这里只负责继续走完本地清理
+  }
+  finally {
+    loggingOut.value = false
+  }
+
+  userStore.clear()
+
+  uni.showToast({
+    title: revoked ? '已退出登录' : '已退出本机，但服务端会话可能未注销',
+    icon: 'none',
+    duration: 2500,
+  })
+  // 延迟跳转，让提示能被看到（与请求层处理 401 用的是同一个节奏）
+  setTimeout(() => {
+    // ⚠️ 用 `reLaunch` 而不是 `navigateTo`：退出后不该还能"返回"到刚才那个页面，
+    //    否则用户一按返回又看到"我的"，会以为没退成功
+    uni.reLaunch({ url: '/pages/login/index' })
+  }, 900)
 }
 </script>
 
@@ -156,6 +281,17 @@ function handleUserTap(): void {
         <text class="menu__label">{{ item.label }}</text>
         <!-- 右箭头用纯 CSS 画（旋转的两边框），不引图标字体 -->
         <view class="menu__arrow" />
+      </view>
+    </view>
+
+    <!--
+      退出登录：单独一张卡、只在已登录时出现。
+      ⚠️ 它是**独立一行**而不是挂在"设置"上：让用户点"设置"（中性入口）时直接被登出，
+      是一个比"设置待接入"更糟的交互。破坏性动作必须由它自己的名字标出来。
+    -->
+    <view v-if="isLoggedIn" class="section card">
+      <view class="menu menu--first menu--logout" hover-class="menu--active" @click="handleLogout">
+        <text class="menu__label menu__label--logout">{{ loggingOut ? '正在退出…' : '退出登录' }}</text>
       </view>
     </view>
 
@@ -271,6 +407,16 @@ function handleUserTap(): void {
 .menu__label {
   font-size: 30rpx;
   color: var(--color-text);
+}
+
+/* 退出登录：单行独立成卡，居中显示（它不是一个"入口"，而是一个动作） */
+.menu--logout {
+  justify-content: center;
+}
+
+/* 破坏性动作用语义错误色标出来，避免和上面的普通入口混淆 */
+.menu__label--logout {
+  color: var(--color-error);
 }
 
 /* 右箭头：一个带两边框的方块旋转 45°，与 NavBar 的返回箭头同一手法 */
