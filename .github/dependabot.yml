@@ -23,13 +23,13 @@ updates:
     #    改名/新增默认分支时，这里与 workflows/ci.yaml 的 on.push.branches 要一起改。
     target-branch: master
     commit-message:
-      prefix: 'chore(deps)'
+      prefix: chore(deps)
       include: scope
     groups:
       # 补丁与次版本合并成一个 PR：这批更新风险低、数量大
       minor-and-patch:
         patterns: ['*']
-        update-types: ['minor', 'patch']
+        update-types: [minor, patch]
       # uni-app 的整套包**必须同版本**：`@dcloudio/uni-app` / `uni-h5` / `uni-mp-weixin`
       # 之间是严格配套的，单独升其中一个会让构建直接失败。
       # 合成一个 PR 才能一起 review、一起升。
@@ -37,7 +37,7 @@ updates:
         patterns: ['@dcloudio/*']
       # Vue 全家桶（含 @vue/* 编译器包）同理：Vapor / rc 版本之间互相约束
       vue:
-        patterns: ['vue', '@vue/*']
+        patterns: [vue, '@vue/*']
       # 主版本**不分组**：升主版本要逐个 review 破坏性变更
     ignore:
       # 这几个包跟随工具链，由 Vite+ / uni-app 的版本配套关系决定：
@@ -60,7 +60,7 @@ updates:
     open-pull-requests-limit: 5
     target-branch: master
     commit-message:
-      prefix: 'chore(ci)'
+      prefix: chore(ci)
     groups:
       actions:
         patterns: ['*']

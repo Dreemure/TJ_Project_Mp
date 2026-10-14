@@ -58,7 +58,7 @@ env:
   #    本仓库**没有**声明 `packageManager` / `devEngines`，所以版本只能靠这里显式钉住，
   #    不能指望 action 去 package.json 里探测（探测不到会直接失败）。
   NODE_VERSION: '24'
-  PNPM_VERSION: '11.24.0'
+  PNPM_VERSION: 11.24.0
 
 jobs:
   quality:

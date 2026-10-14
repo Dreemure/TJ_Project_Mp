@@ -21,7 +21,7 @@ inputs:
   pnpm-version:
     description: pnpm 版本（与本仓库 pnpm-lock.yaml 的生成版本保持一致）
     required: false
-    default: '11.24.0'
+    default: 11.24.0
 
 runs:
   using: composite
