@@ -156,9 +156,19 @@ function goHome(): void {
 
     <!-- 品牌区 -->
     <view class="brand">
-      <view class="brand__logo">
-        <text class="brand__logo-text">天</text>
-      </view>
+      <!--
+        应用图标：`src/static/logo.svg` —— 由 `public/favicon.ico` **矢量化的真 SVG**
+        （三条贝塞尔路径 + 烘焙好的 120° 旋转，不含 transform / filter / mask，
+         对小程序 SVG 渲染器的兼容性最好）。
+        它自带品牌色，所以这里**不再套蓝色底框** —— 原来的蓝底 + "天"字
+        是占位方案，与真图标叠加会把图里的蓝色吃掉。
+
+        ⚠️ 后备：同目录另有一份 `logo.png`（同图，190×179），是矢量化之前的位图，
+        **当前未被引用**。留着是因为"小程序 `<image>` 渲染本地 SVG"这一条没法在
+        本机真机验证 —— 万一某些基础库上不显示，把下面 src 改成 `/static/logo.png`
+        即可，其余都不用动；确认 SVG 正常后可以删掉它。
+      -->
+      <image class="brand__logo" src="/static/logo.svg" mode="aspectFit" />
       <text class="brand__name">天机学堂</text>
       <text class="brand__slogan">IT 职业教育 · 让学习更简单</text>
     </view>
@@ -187,7 +197,7 @@ function goHome(): void {
           :disabled="!canSubmit"
           @click="handleWxLogin"
         >
-          <view class="btn__icon btn__icon--wx" />
+          <image class="btn__icon" src="/static/wechat.svg" mode="aspectFit" />
           <text>{{ pending === 'wx' ? '登录中…' : '微信一键登录' }}</text>
         </button>
 
@@ -244,22 +254,11 @@ function goHome(): void {
   margin-bottom: 100rpx;
 }
 
+/* 应用图标（真 SVG）：直接展示，不套底框 —— 它自带品牌色 */
 .brand__logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 160rpx;
-  height: 160rpx;
+  width: 168rpx;
+  height: 168rpx;
   margin-bottom: 32rpx;
-  background-color: var(--color-main);
-  border-radius: 40rpx;
-  box-shadow: 0 12rpx 32rpx rgb(32 128 247 / 28%);
-}
-
-.brand__logo-text {
-  font-size: 80rpx;
-  font-weight: 600;
-  color: #fff;
 }
 
 .brand__name {
@@ -284,12 +283,15 @@ function goHome(): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 96rpx;
+
+  /* 细长比例：原为 96rpx 高（偏"厚"），改为 80rpx —— 宽度不变，高度收 1/6，
+     按钮更修长；圆角同步取高度的一半以维持胶囊形 */
+  height: 80rpx;
   margin-bottom: 28rpx;
-  font-size: 32rpx;
+  font-size: 30rpx;
   font-weight: 600;
-  line-height: 96rpx;
-  border-radius: 48rpx;
+  line-height: 80rpx;
+  border-radius: 40rpx;
 
   &--active {
     opacity: 0.86;
@@ -313,29 +315,17 @@ function goHome(): void {
   }
 }
 
-/* 图标：纯 CSS 画，不引图片/字体 */
+/*
+  图标：
+  - 微信图标是外部 SVG（`src/static/wechat.svg`，官方绿底白标的规范配色，
+    填充色已改为 #FFFFFF —— 否则 #28C445 的绿压在 #07C160 的绿底上几乎看不见）；
+  - 手机图标仍是纯 CSS 画的（没有对应素材，且它只是简单描边，够用）。
+*/
 .btn__icon {
-  margin-right: 16rpx;
-
-  /* 两个重叠的对话气泡，示意微信 */
-  &--wx {
-    position: relative;
-    width: 36rpx;
-    height: 30rpx;
-    background-color: #fff;
-    border-radius: 8rpx 8rpx 8rpx 2rpx;
-
-    &::after {
-      position: absolute;
-      right: -10rpx;
-      bottom: -6rpx;
-      width: 20rpx;
-      height: 16rpx;
-      background-color: #fff;
-      border-radius: 6rpx;
-      content: '';
-    }
-  }
+  flex-shrink: 0;
+  width: 34rpx;
+  height: 34rpx;
+  margin-right: 14rpx;
 
   /* 手机：一个圆角矩形 + 底部横线 */
   &--phone {
