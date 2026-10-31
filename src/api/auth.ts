@@ -1,7 +1,8 @@
 /**
  * 认证接口（小程序端）。
  *
- * <p>后端是 `TJ_Project_Mp_Server`（Elysia），**不是** Java 网关。两个登录端点：
+ * <p>公开后端是 `TJ_Project_Mp_Api`（Elysia BFF）。登录由 BFF 完成；业务请求再由
+ * BFF 通过 Java 网关访问领域服务。两个登录端点：
  * <ul>
  *   <li>{@link wxLogin} → `POST /api/auth/wx-login`：`wx.login()` 的 code 换 openid，
  *       首次登录自动建 `mp_account`；</li>

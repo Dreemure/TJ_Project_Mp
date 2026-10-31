@@ -85,7 +85,7 @@ addPaymentPassGetCertificateData(...)   # Apple Pay 卡券的证书，与 TLS �
 （例如中间人代理、企业网络审计）—— 这正是平台**刻意不开放**的。
 
 **所以"证书固定"在小程序端没有落点，不要再去找"小程序证书固定的写法"。**
-完整论证（含逐条参数对照）见 `TJ_Project_Mp_Server/docs/why-no-request-signing.md` 第三节之二。
+完整论证（含逐条参数对照）见 `TJ_Project_Mp_Api/docs/why-no-request-signing.md` 第三节之二。
 
 将来只有出**原生 App** 才能做真正的证书固定（`NSURLSession` 的 challenge 回调 /
 Android 的 `NetworkSecurityConfig`）—— 那时小程序端**仍然**做不到。
@@ -133,7 +133,7 @@ DPoP 类签名（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html)）的�
 | 手段 | 挡什么 | 状态 |
 |:--|:--|:--|
 | **微信登录**（`code2session` + 手机号） | 身份**来自微信**，不靠客户端自证 —— 这是最根本的一条 | ✅ 已在 Elysia 服务实现 |
-| **短 TTL token + refresh 轮换 + 重放检测** | token 泄露后的可用窗口 | ✅ 已实现（**30 分钟**访问令牌 + 30 天一次性 refresh，再用即吊销整条会话链）。服务端实现见 `TJ_Project_Mp_Server/docs/architecture.md` 第十节；前端续期见 `src/utils/request.ts` |
+| **短 TTL token + refresh 轮换 + 重放检测** | token 泄露后的可用窗口 | ✅ 已实现（**30 分钟**访问令牌 + 30 天一次性 refresh，再用即吊销整条会话链）。服务端实现见 `TJ_Project_Mp_Api/docs/architecture.md` 第十节；前端续期见 `src/utils/request.ts` |
 | **HTTPS**（+ 证书固定 ❌ 做不到） | 中间人 | HTTPS 生效；证书固定见 §1.2 |
 | **服务端行为风控** | 拿到合法 token 后的滥用 | ✅ 频次限制已实现（Redis 计数、IP + 账号双维度、429 + `Retry-After`；Redis 不可用默认放行）；越权类校验见服务端各 service |
 

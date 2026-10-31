@@ -49,18 +49,22 @@ node_modules\.bin\uni.cmd build -p mp-weixin    # 产物 dist/build/mp-weixin
 
 ## 接口与后端
 
-小程序**不经过 Java 网关**，而是连**独立的 Elysia 后端**（`TJ_Project_Mp_Server`）：
+小程序连 **MP BFF**（`TJ_Project_Mp_Api`）。BFF 负责微信身份、移动端模型和会话，
+再通过 Java 网关访问领域服务：
 
 ```
-小程序 ──HTTPS + JWT──> TJ_Project_Mp_Server（Elysia + Node.js cluster）
-                            └──直连共享──> MySQL / Redis
+小程序 ──HTTPS + BFF JWT──> TJ_Project_Mp_Api（Elysia）
+                                  ├── BFF 自有 ──> mp_account / Redis 会话
+                                  └── 短 TTL RS256 ──> Java Gateway
+                                                        ├─ course/search
+                                                        ├─ learning/trade/pay
+                                                        └─ user
 ```
 
 后端地址在 `src/config/env.ts` 里按环境配置（开发默认 `http://127.0.0.1:10010`）。
 
-**为什么单独一个后端**：小程序的诉求（微信登录换 openid、手机号解密、微信支付二次签名、
-以及"独立的迭代节奏"）与 Java 那套为服务间通信设计的栈错配；
-分开之后小程序侧的改动不会碰到用户端与管理端。
+**为什么保留 BFF**：微信登录、openid、手机号账号、移动端展示模型和会话轮换是小程序特有逻辑；
+课程、学习、订单、价格和支付状态仍由 Java 领域服务负责，避免形成第二套业务数据库访问。
 
 ## 安全
 

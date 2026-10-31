@@ -14,11 +14,12 @@
 ```
 TJ_Project_Protal   用户端（浏览器）──┐
 TJ_Project_Admin    管理端（浏览器）──┼──> TJ_Project_Api（Java，14 个服务 + 网关）
-TJ_Project_Mp       小程序 ───────────┴──> TJ_Project_Mp_Server（Elysia + Node.js，独立后端）
+TJ_Project_Mp       小程序 ───────────┴──> TJ_Project_Mp_Api（Elysia BFF）
+                                             └──> Java Gateway / 领域服务
 ```
 
-⚠️ **小程序不经过 Java 网关**。它有自己独立的 Elysia 后端，原因与边界见
-[miniprogram-security.md](miniprogram-security.md) 与 `TJ_Project_Mp_Server/README.md`。
+⚠️ **小程序的公开入口是 BFF**。BFF 再通过 Java 网关访问领域服务，原因与边界见
+[miniprogram-security.md](miniprogram-security.md) 与 `TJ_Project_Mp_Api/README.md`。
 
 ## 相关文档（在其它仓库里）
 

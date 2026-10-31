@@ -8,7 +8,7 @@ import { onPageScroll } from '@dcloudio/uni-app'
  * 结构：自绘导航栏（含搜索入口） → 分类快捷入口 → 精品好课 → 新课推荐 → 底部安全区。
  *
  * 数据全部来自 `@/api/course`，**已经是真实请求**（打的是小程序自己的后端
- * `TJ_Project_Mp_Server`，不是 Java 网关）。课程与分类接口在后端是"可选登录"的，
+ * `TJ_Project_Mp_Api` BFF）。课程与分类接口在 BFF 是"可选登录"的，
  * 所以未登录也能出内容 —— 首页不会因为没登录而空白。
  */
 import { computed, ref } from 'vue'

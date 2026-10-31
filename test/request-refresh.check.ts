@@ -6,7 +6,7 @@
  *
  * <h3>跑法</h3>
  * ```
- * # 1) 服务端（TJ_Project_Mp_Server）要用假微信入口，并把读阈值调小以便测 429
+ * # 1) 服务端（TJ_Project_Mp_Api）要用假微信入口，并把读阈值调小以便测 429
  * $env:WX_MINIAPP_APPID='wx-mock-appid'; $env:WX_MINIAPP_SECRET='mock-secret'
  * $env:WX_CODE2SESSION_URL='http://127.0.0.1:18081/jscode2session'
  * $env:RATE_LIMIT_READ_PER_MINUTE='12'; $env:RATE_LIMIT_LOGIN_PER_MINUTE='30'

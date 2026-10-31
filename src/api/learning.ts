@@ -5,10 +5,9 @@
  * `authGuard`，必须带有效 token（未登录返回 401，请求层会清 token 并跳登录页）。
  *
  * <h3>⚠️ token 与 Java 侧不通用</h3>
- * 这里要的是 `TJ_Project_Mp_Server` 自己签发的 token（HS256，`iss=tj-mp-server`）。
- * 拿 Java 网关发的 token 来调，报的是"签发方不匹配"—— 是**预期行为**，不是配置错了。
- * 两边共用同一套 MySQL/Redis，但 token 各自签发、互不认可（见
- * `TJ_Project_Mp_Server/docs/diff-vs-java.md` 2.2 节）。
+ * 这里要的是 `TJ_Project_Mp_Api` 自己签发的 token（HS256，`iss=tj-mp-server`）。
+ * Java 网关 token 由 BFF 在服务端生成，不返回小程序。学习数据仍由 Java
+ * tj-learning 服务负责，BFF 只做协议映射（见 `TJ_Project_Mp_Api/docs/diff-vs-java.md`）。
  */
 
 import type { PageResult } from './types'

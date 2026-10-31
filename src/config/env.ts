@@ -8,12 +8,11 @@
  * 所以这里按 `import.meta.env.MODE` 选环境，并允许用 `VITE_API_HOST` 覆盖 ——
  * 联调时改环境变量即可，不用改代码。
  *
- * <h3>⚠️ 这里连的是「小程序自己的后端」，不是 Java 网关</h3>
- * 小程序端**不经过** `TJ_Project_Api` 的 Spring Cloud Gateway。它有自己的后端
- * `TJ_Project_Mp_Server`（Elysia + Node.js，默认 `:8080`），直连同一套 MySQL/Redis，
- * 但**自己签发并验证 token**（HS256，`iss=tj-mp-server`）。
- * 两者路径、token 互不通用：老项目里的 `/auth/v2/**`、`/search/v2/**` 打不通这个服务，
- * 反过来也一样。差异清单见 `TJ_Project_Mp_Server/docs/diff-vs-java.md`。
+ * <h3>⚠️ 这里连的是 MP BFF，不是 Java 网关</h3>
+ * 小程序的公开入口是 `TJ_Project_Mp_Api`（Elysia + Node.js，默认 `:8080`）。
+ * BFF 使用自己的 HS256 用户 token，并代表当前用户通过 Java 网关访问课程、搜索、
+ * 学习、订单、支付和用户领域服务。小程序不直接持有 Java token，也不直连 Java 数据库。
+ * 架构与路径映射见 `TJ_Project_Mp_Api/docs/architecture.md`。
  *
  * 为什么必须换掉 Java 网关（而不是"顺手也留着"）：网关的免认证白名单只放行登录类接口，
  * `/course/**`、`/search/**` 都要求 token，而小程序在拿到 token 之前什么都读不了 ——
@@ -45,7 +44,7 @@ interface EnvConfig {
  */
 const ENVS: Record<EnvName, EnvConfig> = {
   development: {
-    // 与 TJ_Project_Mp_Server 的 .env 默认值一致（PORT=8080，HOST=127.0.0.1）
+    // 与 TJ_Project_Mp_Api 的 .env 默认值一致（PORT=8080，HOST=0.0.0.0）
     apiHost: 'http://127.0.0.1:8080',
     debug: true,
   },
@@ -54,8 +53,8 @@ const ENVS: Record<EnvName, EnvConfig> = {
     debug: true,
   },
   production: {
-    // TODO 上线前替换为已备案并登记到微信后台的 https 域名
-    apiHost: 'https://api.example.com',
+    // TODO 上线前替换为 MP BFF 的已备案 HTTPS 域名（不是 Java 网关域名）
+    apiHost: 'https://mp-api.example.com',
     debug: false,
   },
 }

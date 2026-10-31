@@ -106,7 +106,7 @@ function unwrapPay<T>(body: unknown, action: string): T {
     throw new PayApiError(0, `${action}失败：服务端返回格式不符预期`)
   }
   if (envelope.code !== 200) {
-    // 后端的 msg 已经写成可读的一句话（如"服务端未配置微信支付凭据：缺 WXPAY_API_KEY"）
+    // 后端的 msg 已经写成可读的一句话（如 Java 支付服务未配置商户凭据）
     throw new PayApiError(envelope.code, envelope.msg || `${action}失败（${envelope.code}）`)
   }
   return envelope.data as T
@@ -145,7 +145,7 @@ export class PayApiError extends Error {
  *   <li>`unwrapPay`（会抛业务错误）**必须放在 try 之外**。放进去的话，
  *       它自己抛的"业务失败"会被下面的 catch 当成"网络失败"接住，
  *       用户看到的就是一句毫无信息量的"网络异常，请稍后重试"——
- *       真正的"服务端未配置微信支付凭据（缺 WXPAY_API_KEY）"被吃掉了。</li>
+ *       真正的"Java 支付服务未配置商户凭据"被吃掉了。</li>
  *   <li>`validateStatus: () => true` 让非 2xx 也走 resolve；但**不能只依赖它**
  *       （实例配置的合并行为不保证），所以这里再从 `error.response.data`
  *       兜一次信封 —— 两条路取到的是同一个信封，解包逻辑只有 `unwrapPay` 一份。</li>

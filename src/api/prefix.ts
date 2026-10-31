@@ -1,15 +1,15 @@
 /**
- * 小程序后端（`TJ_Project_Mp_Server`，Elysia）的路由前缀。
+ * 小程序后端（`TJ_Project_Mp_Api`，Elysia）的路由前缀。
  *
  * <h3>⚠️ 这里**不再**与门户 `TJ_Project_Protal/src/api/prefix.ts` 一致了（有意的）</h3>
  * 原来这些前缀抄的是 Java 网关的路由表（`/auth`、`/course`…，网关 `StripPrefix=1`），
  * 目的是"两端调同一个接口时路径不会手抄错"。**这个前提已经变了**：
- * 小程序现在直连自己的后端，而后者统一用 `/api/**`，并按业务分组
- * （`/api/profile`、`/api/order`，而不是 Java 侧的 `/user`、`/trade`）。
+ * 小程序的公开入口是 BFF，统一使用 `/api/**`，并按业务分组
+ * （`/api/profile`、`/api/order`）；BFF 再把这些路径映射到 Java 的 `/user`、`/trade`。
  *
  * 所以本文件现在是**小程序后端路由表的镜像**，它和门户那份**故意不同**：
  * 为了"看起来一致"去抄 Java 前缀，结果只会是 404。两边的差异清单见
- * `TJ_Project_Mp_Server/docs/diff-vs-java.md` 的 2.1 节。
+ * `TJ_Project_Mp_Api/docs/diff-vs-java.md` 的 2.1 节。
  *
  * <h3>为什么保留 `API_PREFIX` 这个中间量</h3>
  * 后端所有业务路由都在 `/api` 下，写成一个常量后"改前缀"只有一处；

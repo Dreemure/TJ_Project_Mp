@@ -72,7 +72,7 @@ TJ_Project_Mp/
 > `test/request-refresh.check.ts`，跑法：**`pnpm test`**（`pnpm run check:request` 是同一个命令的别名）。
 >
 > ⚠️ 三点必看：
-> 1. 它要 `TJ_Project_Mp_Server` **真的在跑**，并按 `test/request-refresh.check.ts` 头部
+> 1. 它要 `TJ_Project_Mp_Api` **真的在跑**，并按 `test/request-refresh.check.ts` 头部
 >    配好"假微信入口 + 调小的限流阈值"；服务端没起来时它会明确说"登录链路不可用"
 >    并以退出码 1 结束 —— **不会假装通过**；
 > 2. 原来的 `pnpm test` 指向 `vitest`，而 vitest 4 要 `vite/module-runner`（Vite 6+ 才有），
@@ -94,10 +94,10 @@ TJ_Project_Mp/
 | 课程 | `/course/v2/courses`（网关 `StripPrefix=1`） | **`/api/course/list`** |
 | 用户资料 | `/user/v2/users/me` | **`/api/profile/`** |
 | 订单 | `/trade/**` | **`/api/order/**`** |
-| 前缀来源 | `tj-gateway` 的路由表 | `TJ_Project_Mp_Server` 的 `new Elysia({ prefix })` |
+| 前缀来源 | `tj-gateway` 的路由表 | `TJ_Project_Mp_Api` 的 `new Elysia({ prefix })` |
 
-**权威清单**是 `TJ_Project_Mp_Server/docs/api.md`；两边逐项差异见
-`TJ_Project_Mp_Server/docs/diff-vs-java.md` §2.1。
+**权威清单**是 `TJ_Project_Mp_Api/docs/api.md`；两边逐项差异见
+`TJ_Project_Mp_Api/docs/diff-vs-java.md` §2.1。
 
 **为什么保留 `API_PREFIX` 这个中间量**：后端所有业务路由都在 `/api` 下，
 写成一个常量后"改前缀"只有一处；各分组常量拼出来是 `/api/course` 这种完整值，
@@ -106,19 +106,19 @@ TJ_Project_Mp/
 ## 三、与后端的边界
 
 ```
-小程序 ──> TJ_Project_Mp_Server（Elysia + Node.js）
-              ├── 直连 MySQL（只读课程/用户；写操作只碰自己负责的表）
-              └── 直连 Redis
+小程序 ──> TJ_Project_Mp_Api（Elysia BFF）
+              ├── mp_account / Redis（BFF 身份与会话状态）
+              └── Java Gateway -> course/search/learning/trade/pay/user
 ```
 
-**小程序不经过 `TJ_Project_Api` 的 Java 网关**。因此：
+**小程序的公开入口是 BFF，不直接持有 Java token**。因此：
 
 | 事项 | 说明 |
 |:--|:--|
 | 认证 | Elysia **自己签发并验证 JWT**，Java 侧不参与 |
 | 请求签名 | **不做**（理由见 [miniprogram-security.md](miniprogram-security.md)） |
 | 接口前缀 | **Elysia 自己的分组前缀** `/api/auth`、`/api/course`…，**与用户端故意不同**（见 §2.3，两者逐项对照） |
-| 微信能力 | 登录（`code2session`）、手机号解密、支付二次签名**都在 Elysia 侧**，Java 侧没有 |
+| 微信能力 | 登录与手机号账号在 BFF；支付商户验签、预下单和回调流转在 Java `tj-pay` |
 
 > Java 侧也保留了一份小程序登录/支付实现（`tj-auth`、`tj-pay`），
 > 那是**为学习保留的参考实现**，小程序端实际不用它。
