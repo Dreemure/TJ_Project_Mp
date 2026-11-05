@@ -17,6 +17,10 @@
     },
     // #endif
     {
+      "path": "pages/assistant/index",
+      "type": "page"
+    },
+    {
       "path": "pages/course/detail",
       "type": "page"
     },

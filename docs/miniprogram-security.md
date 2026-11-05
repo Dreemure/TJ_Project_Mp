@@ -135,7 +135,7 @@ DPoP 类签名（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html)）的�
 | **微信登录**（`code2session` + 手机号） | 身份**来自微信**，不靠客户端自证 —— 这是最根本的一条 | ✅ 已在 Elysia 服务实现 |
 | **短 TTL token + refresh 轮换 + 重放检测** | token 泄露后的可用窗口 | ✅ 已实现（**30 分钟**访问令牌 + 30 天一次性 refresh，再用即吊销整条会话链）。服务端实现见 `TJ_Project_Mp_Api/docs/architecture.md` 第十节；前端续期见 `src/utils/request.ts` |
 | **HTTPS**（+ 证书固定 ❌ 做不到） | 中间人 | HTTPS 生效；证书固定见 §1.2 |
-| **服务端行为风控** | 拿到合法 token 后的滥用 | ✅ 频次限制已实现（Redis 计数、IP + 账号双维度、429 + `Retry-After`；Redis 不可用默认放行）；越权类校验见服务端各 service |
+| **服务端行为风控** | 拿到合法 token 后的滥用 | ✅ 频次限制已实现（Redis 计数、IP + 账号双维度、429 + `Retry-After`；Redis 故障时读接口放行，登录、刷新和写接口返回 503）；越权类校验见服务端各 service |
 
 另外还有**平台自身的防护**（这些不需要我们做，但讨论威胁模型时不能忽略）：
 

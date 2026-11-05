@@ -76,7 +76,7 @@ TJ_Project_Mp/
 >    配好"假微信入口 + 调小的限流阈值"；服务端没起来时它会明确说"登录链路不可用"
 >    并以退出码 1 结束 —— **不会假装通过**；
 > 2. 原来的 `pnpm test` 指向 `vitest`，而 vitest 4 要 `vite/module-runner`（Vite 6+ 才有），
->    本项目锁 Vite 5 —— 那条命令**从来没跑起来过**，等于门禁上挂着一条永远不跑的测试。
+>    本项目锁 Vite 5 —— 那条命令**从来没跑起来过**，等于必须通过的检查上挂着一条永远不跑的测试。
 >    现在换成上面这个真正会跑的入口（`test/index.test.ts` 那条断言模板 logo 的脚手架用例已删）；
 > 3. 检查会**真的登录一次**，因此在 `tj_user.mp_account` 留一行 mock 账号，
 >    清理 SQL 写在 `test/request-refresh.check.ts` 头部。

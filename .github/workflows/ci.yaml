@@ -6,7 +6,7 @@
 #   2. 各 job 的 setup 收在 `.github/actions/setup`，避免复制粘贴导致的不一致。
 #   3. 每个 job 都有 `timeout-minutes`：默认 360 分钟，一个卡死的 job 能白烧 6 小时额度。
 #   4. `concurrency` 取消同分支的旧运行：连续推送时不再排队跑已经过期的提交。
-#   5. `ci-ok` 是**聚合门禁**：分支保护只需要勾这一个 check，将来加减 job 不用回头改仓库设置。
+#   5. `ci-ok` 是**汇总检查**：分支保护只需要勾这一个 check，将来加减 job 不用回头改仓库设置。
 #   6. 依赖安全做成**独立 job 且不阻断**：`pnpm audit` 会因为上游刚爆出的漏洞而红，
 #      那种红与本次改动无关，阻断合并只会逼人"习惯性重跑"。
 #
@@ -176,7 +176,7 @@ jobs:
       #    拿这份产物上传微信平台一样会失败 —— 要发布必须在本地填上自己的 AppID 再构建。
       #
       #    dist 是**可复现的构建产物**：上面那步已经验过 `dist/**/h5/index.html` 存在、
-      #    mp-weixin 与 h5 两个平台都构建成功 —— 那才是需要守的门禁。
+      #    mp-weixin 与 h5 两个平台都构建成功 —— 那才是需要守的必须通过的检查。
 
   audit:
     name: 依赖安全审计
@@ -257,7 +257,7 @@ jobs:
     name: CI 全部通过
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # 聚合门禁：任何被 needs 的 job 失败/取消，这个 job 就不会通过，分支保护据此判定。
+    # 汇总检查：任何被 needs 的 job 失败/取消，这个 job 就不会通过，分支保护据此判定。
     # `if: always()` + 检查 needs 结果，是为了让「上游被取消」也能正确判定为不通过。
     needs: [quality, build]
     if: ${{ always() }}

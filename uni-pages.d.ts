@@ -5,6 +5,7 @@
 
 type _LocationUrl =
   "/pages/index" |
+  "/pages/assistant/index" |
   "/pages/course/detail" |
   "/pages/course/list" |
   "/pages/learning/index" |

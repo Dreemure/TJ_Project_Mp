@@ -131,6 +131,7 @@ interface MenuItem {
 }
 
 const menuItems: MenuItem[] = [
+  { key: 'assistant', label: '学习助手', url: '/pages/assistant/index' },
   // 已经做好的页面直接给 url；没有 url 的表示目标页还没做，
   // 点击会给出明确提示（而不是静默无反应，那会让人以为点击失效）
   { key: 'course', label: '我的课程', url: '/pages/learning/index' },
