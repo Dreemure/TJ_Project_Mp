@@ -4,18 +4,19 @@ import { useUserStore } from '@/stores/user'
 export function transcribeAudio(filePath: string): Promise<string> {
   return new Promise((resolve, reject) =>
     uni.uploadFile({
-      url: getApiHost() + '/api/aigc/audio/stt',
+      url: `${getApiHost()}/api/aigc/audio/stt`,
       filePath,
       name: 'audioFile',
-      header: { authorization: 'Bearer ' + useUserStore().token },
+      header: { authorization: `Bearer ${useUserStore().token}` },
       timeout: 60000,
       success: (response) => {
         try {
-          const result = JSON.parse(response.data) as { code: number; msg?: string; data: string }
+          const result = JSON.parse(response.data) as { code: number, msg?: string, data: string }
           if (response.statusCode !== 200 || result.code !== 200)
             throw new Error(result.msg ?? '语音识别失败')
           resolve(result.data)
-        } catch (e) {
+        }
+        catch (e) {
           reject(e)
         }
       },
@@ -26,10 +27,10 @@ export function transcribeAudio(filePath: string): Promise<string> {
 export function synthesizeSpeech(text: string): Promise<ArrayBuffer> {
   return new Promise((resolve, reject) =>
     uni.request({
-      url: getApiHost() + '/api/aigc/audio/speech',
+      url: `${getApiHost()}/api/aigc/audio/speech`,
       method: 'POST',
       data: { text },
-      header: { authorization: 'Bearer ' + useUserStore().token },
+      header: { authorization: `Bearer ${useUserStore().token}` },
       responseType: 'arraybuffer',
       timeout: 60000,
       success: (response) => {
@@ -49,9 +50,10 @@ export function synthesizeSpeech(text: string): Promise<ArrayBuffer> {
 
 // 录音管理器是全局实例，只登记一次回调。
 let recorder: ReturnType<typeof uni.getRecorderManager> | undefined
-let pending: { resolve: (path: string) => void; reject: (error: Error) => void } | undefined
+let pending: { resolve: (path: string) => void, reject: (error: Error) => void } | undefined
 export function recordAudio(): Promise<string> {
-  if (pending) return Promise.reject(new Error('正在录音'))
+  if (pending)
+    return Promise.reject(new Error('正在录音'))
   if (!recorder) {
     recorder = uni.getRecorderManager()
     recorder.onStop((result) => {
@@ -69,12 +71,14 @@ export function recordAudio(): Promise<string> {
     pending = { resolve, reject }
     try {
       recorder!.start({ format: 'mp3', duration: 60000 })
-    } catch (e) {
+    }
+    catch (e) {
       pending = undefined
       reject(e)
     }
   })
 }
 export function stopRecording() {
-  if (pending) recorder?.stop()
+  if (pending)
+    recorder?.stop()
 }
