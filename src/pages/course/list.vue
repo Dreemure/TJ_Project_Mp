@@ -37,6 +37,7 @@ import {
   fetchCoursePage,
   formatPrice,
 } from '@/api/course'
+import SkeletonCourseCard from '@/components/SkeletonCourseCard.vue'
 
 /** 每页条数。后端上限 50，10 条一页在真机上滚动手感合适 */
 const PAGE_SIZE = 10
@@ -233,8 +234,13 @@ function goBack(): void {
       <text class="sorts__count">共 {{ total }} 门</text>
     </view>
 
+    <!-- 首次加载用骨架；翻页时保留已有课程，只在底部显示进度。 -->
+    <view v-if="loading && courses.length === 0" class="list">
+      <SkeletonCourseCard v-for="row in 6" :key="row" />
+    </view>
+
     <!-- 列表 -->
-    <view class="list">
+    <view v-else-if="courses.length" class="list">
       <view
         v-for="item in courses"
         :key="item.id"
@@ -260,11 +266,11 @@ function goBack(): void {
       那会让用户以为真的没课。
     -->
     <view class="foot">
-      <view v-if="loading" class="foot__loading">
+      <view v-if="loading && courses.length" class="foot__loading">
         <view class="foot__spinner" />
         <text class="foot__text">加载中…</text>
       </view>
-      <text v-else-if="!courses.length" class="foot__text">该分类下暂无课程</text>
+      <text v-else-if="!loading && !courses.length" class="foot__text">该分类下暂无课程</text>
       <text v-else-if="hasMore" class="foot__text">上拉加载更多</text>
       <text v-else class="foot__text">已经到底啦，共 {{ total }} 门课程</text>
     </view>

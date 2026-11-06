@@ -30,6 +30,7 @@ import {
 } from '@/api/course'
 import { createOrder, ORDER_STATUS } from '@/api/order'
 import { applyMiniAppPay, queryPayResult, requestPayment } from '@/api/pay'
+import SkeletonCourseDetail from '@/components/SkeletonCourseDetail.vue'
 import { useUserStore } from '@/stores/user'
 import { formatDurationLong } from '@/utils/datetime'
 import { ApiError } from '@/utils/request'
@@ -251,7 +252,9 @@ async function startPay(c: CourseDetail): Promise<void> {
   <view class="page">
     <NavBar title="课程详情" :show-back="true" @back="goBack" />
 
-    <template v-if="course">
+    <SkeletonCourseDetail v-if="loading && !course" />
+
+    <template v-else-if="course">
       <!-- 封面头图：没有真实封面时用按 id 取色的色块，避免破图 -->
       <view class="hero" :style="{ backgroundColor: coverColor(course.id) }">
         <view v-if="course.price === 0" class="hero__badge">
@@ -316,10 +319,6 @@ async function startPay(c: CourseDetail): Promise<void> {
     </template>
 
     <!-- 加载中：不能先显示"课程不存在"，那是加载失败之后才成立的结论 -->
-    <view v-else-if="loading" class="missing">
-      <text class="missing__title">加载中…</text>
-    </view>
-
     <!-- 课程不存在（下架 / 已删除 / id 非法，后端统一返回 404） -->
     <view v-else class="missing">
       <text class="missing__title">课程不存在或已下架</text>

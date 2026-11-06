@@ -25,6 +25,7 @@ import type { LearningItem, LearningOverview } from '@/api/learning'
 import { computed, reactive, ref } from 'vue'
 import { coverColor } from '@/api/course'
 import { fetchMyLearning } from '@/api/learning'
+import SkeletonCourseCard from '@/components/SkeletonCourseCard.vue'
 import { DATE_FORMAT, formatTime, fromNow } from '@/utils/datetime'
 
 const TABS = [
@@ -209,9 +210,9 @@ function goFindCourse(): void {
       </view>
     </view>
 
-    <!-- 加载中：还没拉到数据时不能下"没有课程"的结论 -->
-    <view v-else-if="loading" class="empty">
-      <text class="empty__title">加载中…</text>
+    <!-- 首次加载：用课程卡片骨架，不把空列表和加载中混成同一个大空白。 -->
+    <view v-else-if="loading" class="list">
+      <SkeletonCourseCard v-for="row in 4" :key="row" />
     </view>
 
     <!-- 空态 -->
