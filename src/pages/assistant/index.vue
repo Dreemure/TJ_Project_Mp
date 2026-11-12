@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import type { AiMessage, AiReference, AiVote } from '@/api/aigc'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { AnswerCancellation, streamAnswer } from '@/api/aigc'
 import { recordAudio, stopRecording, synthesizeSpeech, transcribeAudio } from '@/api/aigc-audio'
 import { get, post, request } from '@/utils/request'
 
@@ -15,7 +17,8 @@ const sessionId = ref('')
 const question = ref('')
 const busy = ref(false)
 const error = ref('')
-const messages = ref<{ role: string, content: string }[]>([])
+const messages = ref<AiMessage[]>([])
+let generation: AnswerCancellation | undefined
 const history = ref<{ id: string, title: string }[]>([])
 // #ifdef H5
 let browserAudio: HTMLAudioElement | undefined
@@ -117,6 +120,7 @@ onHide(() => {
   cleanPlayer()
 })
 onBeforeUnmount(() => {
+  generation?.abort()
   active = false
   if (recording.value)
     stopRecording()
@@ -128,6 +132,9 @@ async function refresh() {
 async function create() {
   if (busy.value || audioBusy.value || recording.value)
     return
+  await createSession()
+}
+async function createSession() {
   const session = await post<{ id: string }>('/api/aigc/session')
   sessionId.value = session.id
   courses.value = []
@@ -137,48 +144,96 @@ async function create() {
 async function select(id: string) {
   if (busy.value)
     return
-  sessionId.value = id
-  courses.value = []
-  messages.value = await get(`/api/aigc/session/${id}`)
+  try {
+    const next = await get<AiMessage[]>(`/api/aigc/session/${id}`)
+    if (busy.value)
+      return
+    sessionId.value = id
+    courses.value = []
+    messages.value = next
+  }
+  catch (e) {
+    fail(e)
+  }
 }
-async function send() {
+async function send(regenerateMessageId?: string) {
+  const previous = regenerateMessageId ? messages.value.slice(-2) : []
+  const text = previous[0]?.content ?? question.value.trim()
   if (
     busy.value
     || audioBusy.value
     || recording.value
     || !capabilities.value.chatEnabled
-    || !question.value.trim()
+    || !text
   ) {
     return
   }
   error.value = ''
+  busy.value = true
+  const controller = new AnswerCancellation()
+  generation = controller
+  let answer: AiMessage | undefined
   try {
     if (!sessionId.value)
-      await create()
-    busy.value = true
-    const text = question.value.trim()
-    question.value = ''
-    messages.value.push({ role: 'user', content: text })
-    const answer = await post<{ content: string, tools: { name: string, data: unknown }[] }>(
-      '/api/aigc/answer',
-      { sessionId: sessionId.value, question: text },
-      { timeout: 180000 },
-    )
-    messages.value.push({ role: 'assistant', content: answer.content })
-    courses.value = answer.tools.flatMap(tool =>
-      tool.name === 'searchCourses'
-        ? (tool.data as { id: string, name: string }[])
-        : tool.name === 'courseInfo'
-          ? [tool.data as { id: string, name: string }]
-          : [],
-    )
+      await createSession()
+    if (controller.aborted)
+      return
+    if (regenerateMessageId)
+      messages.value.splice(-2)
+    else
+      question.value = ''
+    courses.value = []
+    messages.value.push({ role: 'user', content: text }, { role: 'assistant', content: '' })
+    answer = messages.value[messages.value.length - 1]!
+    const reply = answer
+    await streamAnswer({ sessionId: sessionId.value, question: text, regenerateMessageId }, controller, (event) => {
+      controller.receivedEvent = true
+      if (event.eventType === 'data')
+        reply.content += String(event.eventData)
+      if (event.eventType === 'message')
+        reply.id = String(event.eventData)
+      if (event.eventType === 'references')
+        reply.references = event.eventData as AiReference[]
+      if (event.eventType === 'param') {
+        const tool = event.eventData as { name: string, data: unknown }
+        if (tool.name === 'searchCourses')
+          courses.value = tool.data as typeof courses.value
+        if (tool.name === 'courseInfo')
+          courses.value = [tool.data as typeof courses.value[number]]
+      }
+    })
     await refresh()
   }
   catch (e) {
-    error.value = e instanceof Error ? e.message : '请求失败'
+    if (!controller.aborted) {
+      fail(e)
+      if (!regenerateMessageId && !answer?.id)
+        question.value = text
+    }
   }
   finally {
+    if (answer && regenerateMessageId && !answer.id) {
+      messages.value.splice(-2, 2, ...previous)
+    }
+    else if (answer && !answer.content) {
+      messages.value.splice(-2)
+      question.value = text
+    }
+    generation = undefined
     busy.value = false
+  }
+}
+async function feedback(message: AiMessage, vote: AiVote) {
+  try {
+    const choice = message.feedback === vote ? 'clear' : vote
+    await request(`/api/aigc/session/${sessionId.value}/feedback`, {
+      method: 'PUT',
+      data: { messageId: message.id, vote: choice },
+    })
+    message.feedback = choice === 'clear' ? undefined : choice
+  }
+  catch (e) {
+    fail(e)
   }
 }
 async function rename(id: string) {
@@ -204,7 +259,17 @@ function openCourse(id: string) {
   uni.navigateTo({ url: `/pages/course/detail?id=${encodeURIComponent(id)}` })
 }
 async function stop() {
-  await post('/api/aigc/stop', { sessionId: sessionId.value })
+  // 排队时 Java 尚未收到问题，关闭当前请求即可退出队列。
+  if (!generation?.receivedEvent)
+    generation?.abort()
+  try {
+    if (sessionId.value)
+      await post('/api/aigc/stop', { sessionId: sessionId.value })
+  }
+  catch (e) {
+    fail(e)
+    generation?.abort()
+  }
 }
 async function remove(id: string) {
   if (busy.value)
@@ -251,7 +316,24 @@ onMounted(async () => {
         >
           朗读
         </button>
-      </view><view v-if="busy">
+        <view v-for="(source, sourceIndex) in message.references" :key="sourceIndex" class="hint">
+          [{{ sourceIndex + 1 }}] {{ source.title }}{{ source.source ? ` · ${source.source}` : '' }}
+        </view>
+        <view v-if="message.id && !busy" class="feedback">
+          <button size="mini" @click="feedback(message, 'up')">
+            {{ message.feedback === 'up' ? '已赞' : '有用' }}
+          </button>
+          <button size="mini" @click="feedback(message, 'down')">
+            {{ message.feedback === 'down' ? '已标记' : '无用' }}
+          </button>
+          <button size="mini" @click="feedback(message, 'report')">
+            {{ message.feedback === 'report' ? '已举报' : '举报' }}
+          </button>
+          <button v-if="index === messages.length - 1" size="mini" @click="send(message.id)">
+            重新生成
+          </button>
+        </view>
+      </view><view v-if="busy && !messages[messages.length - 1]?.content">
         正在思考，请稍候…
       </view>
     </scroll-view><button v-for="course in courses" :key="course.id" @click="openCourse(course.id)">
@@ -266,7 +348,7 @@ onMounted(async () => {
     </button><button
       v-else
       :disabled="!question.trim() || !capabilities.chatEnabled || audioBusy || recording"
-      @click="send"
+      @click="send()"
     >
       发送
     </button>

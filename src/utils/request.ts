@@ -68,6 +68,8 @@ export interface RequestOptions {
   toast?: boolean
   /** 超时（毫秒），默认 15s */
   timeout?: number
+  /** 可选取消状态。取消后也会阻止 401 刷新后的重发。 */
+  cancellation?: { readonly aborted: boolean, abortRequest?: () => void }
 }
 
 /** 业务异常：调用方可以据此区分"网络失败"与"业务失败" */
@@ -286,7 +288,9 @@ function canRefresh(url: string, options: RequestOptions): boolean {
  * @returns 业务数据（已从统一响应体里取出 `data`）
  */
 function send<T>(url: string, options: RequestOptions, replayed: boolean): Promise<T> {
-  const { method = 'GET', params, data, auth = true, toast = true, timeout = 15000 } = options
+  const { method = 'GET', params, data, auth = true, toast = true, timeout = 15000, cancellation } = options
+  if (cancellation?.aborted)
+    return Promise.reject(new ApiError(-1, '请求已取消'))
 
   const header: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -307,13 +311,21 @@ function send<T>(url: string, options: RequestOptions, replayed: boolean): Promi
   }
 
   return new Promise<T>((resolve, reject) => {
-    uni.request({
+    let task: UniApp.RequestTask | undefined
+    const abort = () => task?.abort()
+    if (cancellation)
+      cancellation.abortRequest = abort
+    task = uni.request({
       url: fullUrl,
       method,
       data: data as string | object | ArrayBuffer | undefined,
       header,
       timeout,
       success: (res) => {
+        if (cancellation?.aborted) {
+          reject(new ApiError(-1, '请求已取消'))
+          return
+        }
         const statusCode = res.statusCode
 
         if (isDebug()) {
@@ -359,6 +371,10 @@ function send<T>(url: string, options: RequestOptions, replayed: boolean): Promi
         resolve(body as unknown as T)
       },
       fail: (err) => {
+        if (cancellation?.aborted) {
+          reject(new ApiError(-1, '请求已取消'))
+          return
+        }
         const message = err?.errMsg?.includes('timeout')
           ? '请求超时，请检查网络'
           : '网络异常，请稍后重试'
@@ -369,6 +385,10 @@ function send<T>(url: string, options: RequestOptions, replayed: boolean): Promi
           uni.showToast({ title: message, icon: 'none' })
         }
         reject(new ApiError(-1, message))
+      },
+      complete: () => {
+        if (cancellation?.abortRequest === abort)
+          cancellation.abortRequest = undefined
       },
     })
   })

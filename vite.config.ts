@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { fileURLToPath, URL } from 'node:url'
 
 import ComponentPlaceholder from '@binbinji/vite-plugin-component-placeholder'
@@ -12,10 +13,14 @@ import UniRoot from '@uni-ku/root'
 import UnoCSS from 'unocss/vite'
 import { defineConfig } from 'vite'
 
+const resolveFromQueryString = createRequire(createRequire(import.meta.url).resolve('fast-querystring'))
+
 export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // 小程序产物需要内置该模块，运行时不能从 node_modules 查找。
+      'fast-decode-uri-component': resolveFromQueryString.resolve('fast-decode-uri-component'),
     },
   },
   plugins: [
