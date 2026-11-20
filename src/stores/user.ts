@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { readPreviewProfile } from '@/preview/account'
+import { isLocalH5Preview } from '@/preview/mode'
 
 /**
  * 用户信息。
@@ -13,7 +15,7 @@ export interface UserInfo {
    * 用户 id —— ⚠️ **字符串**，不是数字。
    *
    * <p>雪花 id 是 19 位十进制（`1549025085494521857`），超过 JS 的
-   * `Number.MAX_SAFE_INTEGER`（2^53）。用 `number` 接会把末几位静默改写，
+   * `Number.MAX_SAFE_INTEGER`（2^53 − 1）。用 `number` 接可能丢失精度，
    * 表现为"登录后拉自己的资料，返回的却是别人的/查不到"。
    *
    * <p>取值是后端的 `userId`（业务 id = `link_user_id ?? accountId`），
@@ -77,10 +79,11 @@ export const useUserStore = defineStore(
     const refreshToken = ref('')
 
     /** 用户资料；未登录或尚未拉取时为 null */
-    const userInfo = ref<UserInfo | null>(null)
+    const userInfo = ref<UserInfo | null>(isLocalH5Preview ? readPreviewProfile() : null)
 
     /** 是否已登录 —— 全项目统一用这个判断，不要在页面里各写各的 */
     const isLoggedIn = computed<boolean>(() => token.value !== '')
+    const canViewAccount = computed(() => isLocalH5Preview || isLoggedIn.value)
 
     /**
      * 写入一对令牌（登录成功、以及自动刷新成功后调用）。
@@ -108,12 +111,12 @@ export const useUserStore = defineStore(
       uni.removeStorageSync(TOKEN_KEY)
     }
 
-    return { token, refreshToken, userInfo, isLoggedIn, setTokens, setUserInfo, clear }
+    return { token, refreshToken, userInfo, isLoggedIn, canViewAccount, setTokens, setUserInfo, clear }
   },
   {
     // 持久化到本地存储：小程序重启后仍保持登录
     // （`token` 与 `refreshToken` 都在这一份 state 里，所以两者一起被持久化）
-    persist: true,
+    persist: !isLocalH5Preview,
   },
 )
 

@@ -37,6 +37,8 @@
 
 import { AUTH_API_PREFIX } from '@/api/prefix'
 import { getApiHost, isDebug } from '@/config/env'
+import { previewAssistantRequest } from '@/preview/assistant'
+import { isLocalH5Preview } from '@/preview/mode'
 import { useUserStore } from '@/stores/user'
 
 /** 后端统一响应体（`{code, msg, data, requestId}`，成功码 200） */
@@ -483,6 +485,8 @@ export async function ensureFreshSession(): Promise<boolean> {
  * @returns 业务数据（已从统一响应体里取出 `data`）
  */
 export function request<T = unknown>(url: string, options: RequestOptions = {}): Promise<T> {
+  if (isLocalH5Preview && url.startsWith('/api/aigc/'))
+    return previewAssistantRequest(url, options) as Promise<T>
   return send<T>(url, options, false)
 }
 

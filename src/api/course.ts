@@ -1,39 +1,11 @@
 /**
- * 课程数据源 —— **已接小程序自己的后端**（`TJ_Project_Mp_Api`，Elysia）。
- *
- * <h3>这一版把占位数据全部换成了真实请求</h3>
- * 之前是"函数签名与真实接口一致、函数体返回常量"。前提已经变了：
- * 小程序先访问 BFF，由 BFF 代表匿名或登录用户调用 Java 网关。课程/搜索类接口
- * 在 BFF 层允许匿名，因此首页在未登录状态下也能出真实数据。
- *
- * 改动范围**只有这一个文件**（外加页面里必要的取值调整）：
- * 每个函数体从"返回常量"改成了"调 `request()`"，函数名与入参形状保持不变。
- * 页面里那份"数据从哪来"的认知没有被推翻，只是数据源真的通电了。
- *
- * <h3>字段命名对齐后端</h3>
- * 类型按后端 `CourseView` / `CourseDetailView` / `CategoryView` 定义
- * （见 `TJ_Project_Mp_Api/src/bff/course.ts`），
- * 这样接真实接口时不会出现"字段名对不上、要在页面里到处改"的情况。
- *
- * <h3>⚠️ 三个必须记住的契约</h3>
- * <ol>
- *   <li><b>所有 id 都是字符串</b>。雪花 id 是 19 位十进制（`1549025085494521857`），
- *       超过 JS 的 `Number.MAX_SAFE_INTEGER`（2^53），`Number()` 一转末几位就被静默改写，
- *       表现为"列表里有、点进去却查不到"。所以 `id` 一律 `string`，
- *       URL 里也原样拼（不要 parse 成数字再拼回去）。</li>
- *   <li><b>金额单位是分</b>（`price` 是整数），展示统一走 {@link formatPrice}；
- *       后端另外给了 `priceText`（如 `"199.00"`），需要精确串时用它。</li>
- *   <li><b>分页响应的 `hasMore` 要自己算</b>。后端 `PageResult` 里有 `pages`，
- *       但 `/api/course/list` 实际只回了 `{total, pageNo, pageSize, list}`
- *       （`course.service.listCourses` 的返回类型里没有 `pages`）。
- *       依赖 `pages` 会拿到 `undefined` 而不报错 —— 这正是"看着能跑、翻页坏掉"的典型。
- *       所以这里用 `pageNo * pageSize < total` 判断，不依赖 `pages`。</li>
- * </ol>
- *
- * ⚠️ 不要在页面里再复制一份数据或另写一份格式化：所有课程数据都必须走这里。
+ * 课程和搜索数据由小程序 BFF 提供，公开接口支持未登录访问。
+ * 响应字段对齐 BFF 的 `CourseCardView`、`CourseDetailView` 和 `CategoryView`。
+ * ID 按字符串保留，金额单位为分。用 `pageNo * pageSize < total` 判断是否还有下一页。
  */
 
 import type { PageResult } from './types'
+import type { RequestOptions } from '@/utils/request'
 import { get } from '@/utils/request'
 import { COURSE_API_PREFIX, SEARCH_API_PREFIX } from './prefix'
 
@@ -41,7 +13,7 @@ import { COURSE_API_PREFIX, SEARCH_API_PREFIX } from './prefix'
    类型定义（对齐后端 VO）
    ------------------------------------------------------------------ */
 
-/** 课程卡片（对应后端 `CourseView` 的字段子集） */
+/** 课程卡片，对齐 BFF 的 `CourseCardView`。 */
 export interface CourseCard {
   /** 雪花 id（**字符串**，不要 Number()） */
   id: string
@@ -97,6 +69,9 @@ export interface CourseDetail extends CourseCard {
   catalogues: CatalogueNode[]
   /** 当前用户是否已拥有该课程（未登录时恒为 false） */
   purchased: boolean
+  introduction?: string
+  audience?: string
+  validMonths?: number | null
 }
 
 /**
@@ -120,6 +95,10 @@ export interface Category {
   parentId: string
   /** 1/2/3 级 */
   level: number
+}
+
+export interface CategoryNode extends Category {
+  children?: CategoryNode[]
 }
 
 /* ------------------------------------------------------------------
@@ -181,7 +160,10 @@ export interface CoursePage {
  * 与其让调用方踩一次 400，不如在客户端把越界值收进合法区间（页面写 100 时得到 50 条，
  * 而不是整页报错）。
  */
-export function fetchCoursePage(options: CourseQuery = {}): Promise<CoursePage> {
+export function fetchCoursePage(
+  options: CourseQuery = {},
+  requestOptions?: Pick<RequestOptions, 'auth' | 'toast'>,
+): Promise<CoursePage> {
   const { keyword, categoryId, sort = 'default', pageNo = 1, pageSize = 10 } = options
 
   const safePageNo = Math.max(1, Math.trunc(pageNo))
@@ -199,25 +181,19 @@ export function fetchCoursePage(options: CourseQuery = {}): Promise<CoursePage> 
 
   const url = key ? `${SEARCH_API_PREFIX}/courses` : `${COURSE_API_PREFIX}/list`
 
-  return get<PageResult<CourseCard>>(url, params).then(page => ({
+  return get<PageResult<CourseCard>>(url, params, requestOptions).then(page => ({
     // 后端保证 `list` 一定是数组（`total === 0` 时返回 `[]`），这里仍兜一层：
     // 页面 `v-for` 拿到 undefined 会直接渲染崩，而这个兜底只有一行
     list: page.list ?? [],
     pageNo: page.pageNo,
     pageSize: page.pageSize,
     total: page.total,
-    // ⚠️ 不用 page.pages —— 该接口没有这个字段，见文件头第 3 条
+    // BFF 的课程列表可能省略 pages，从页码和总数计算。
     hasMore: page.pageNo * page.pageSize < page.total,
   }))
 }
 
-/**
- * 按关键词取一页课程（**不分页**的便捷入口，搜索页用）。
- *
- * <p>刻意保留这个函数而不是让搜索页直接调 {@link fetchCoursePage}：
- * 搜索页没有"上拉加载"，它只需要一份列表。函数体只是对分页接口取 `.list`，
- * 所以两条路径的参数拼装、错误处理完全一致，不存在"两份实现跑偏"。
- */
+/** 只需要一页课程列表时可省略分页元数据。 */
 export function fetchCourseList(options: CourseQuery = {}): Promise<CourseCard[]> {
   return fetchCoursePage({ pageSize: 20, ...options }).then(page => page.list)
 }
@@ -270,19 +246,15 @@ export function fetchCategories(): Promise<Category[]> {
   return get<Category[]>(`${COURSE_API_PREFIX}/categories`, { level: 1 })
 }
 
+export function fetchCategoryTree(): Promise<CategoryNode[]> {
+  return get<CategoryNode[]>(`${COURSE_API_PREFIX}/categories/tree`)
+}
+
 /**
  * 热门搜索词。
  * 接口：`GET /api/search/hot?limit=10`
  *
- * <h3>返回值是**纯字符串数组**，不是对象数组</h3>
- * 后端返回 `{ list: ["Java", "前端"], scored?: [{keyword, score}] }` ——
- * `list` 里就是词本身。之前页面按 `{keyword, score, hot, fresh}` 渲染
- * （那是 Java 侧 `TrendingItemVO` 的形状），在这边**没有对应的字段**：
- * 热度分值只在传 `withScore=true` 时才有，且没有"是否热门/是否新上榜"这种标记。
- * 所以类型从"对象数组"改成 `string[]`，页面直接用词本身渲染 ——
- * 与其编造 hot/fresh 标记，不如把它们去掉（序号本身就是热度暗示）。
- *
- * <p>Redis 不可用时后端返回**内置兜底词**，不会 500，所以这里不需要降级分支。
+ * 从 BFF 的 `list` 字段取词，页面按顺序展示。可选的 `scored` 字段仅在请求 `withScore=true` 时返回。
  */
 export function fetchTrending(limit = 10): Promise<string[]> {
   return get<{ list: string[], scored?: { keyword: string, score: number }[] }>(
@@ -317,11 +289,7 @@ export function coverColor(id: string): string {
 /**
  * 课程卡片的副标题（`42 节 · 4.5 分`）。
  *
- * <p>为什么要有这个函数：列表页原来显示的是「讲师 + 在学人数」，
- * 而这两个字段**后端列表接口一个都不返回**（`CourseView` 里没有 teacher/sold，
- * 讲师只在课程详情里查）。与其在页面里写"假装有数据"的占位，
- * 不如换成后端真实给了的 `sectionNum` / `scoreText`。
- * 格式化集中在 API 层，四个页面（首页/列表/搜索）的卡片副标题才会一致。
+ * 列表接口提供节数与评分，讲师信息来自课程详情。
  */
 export function courseMeta(course: Pick<CourseCard, 'sectionNum' | 'score' | 'scoreText'>): string {
   const parts: string[] = []

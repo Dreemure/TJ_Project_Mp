@@ -14,33 +14,23 @@
  * 学习、订单、支付和用户领域服务。小程序不直接持有 Java token，也不直连 Java 数据库。
  * 架构与路径映射见 `TJ_Project_Mp_Api/docs/architecture.md`。
  *
- * 为什么必须换掉 Java 网关（而不是"顺手也留着"）：网关的免认证白名单只放行登录类接口，
- * `/course/**`、`/search/**` 都要求 token，而小程序在拿到 token 之前什么都读不了 ——
- * 首页会是一片空白。这也是当初决定给小程序单独写后端的原因。
+ * H5 本地预览使用同源 `/api`，由 Vite 代理到 BFF。微信端使用构建时配置的 BFF 根地址。
  */
 
 /** 支持的环境 */
 export type EnvName = 'development' | 'test' | 'production'
 
 interface EnvConfig {
-  /** 后端地址（小程序只能访问**已在微信后台配置过的**合法域名，见下方 ⚠️） */
+  /** BFF 根地址 */
   apiHost: string
   /** 是否打印请求日志 */
   debug: boolean
 }
 
 /**
- * 各环境的后端地址。
- *
- * ⚠️ 小程序与浏览器的关键差异（上线必看）：
- *   1. 微信要求所有请求域名在「开发设置 → 服务器域名」里**预先登记**，
- *      未登记会直接失败（`url not in domain list`），本地调试要勾"不校验合法域名"；
- *   2. **必须是 https**，且不能带端口（除 443）—— 所以生产环境这里应填 https 域名；
- *   3. 开发工具的"不校验合法域名"只在开发版生效，体验版/正式版一律校验。
- *
- * ⚠️ 对照第 2 条看本地配置：`http://127.0.0.1:8080` **只可能在开发工具里跑通**
- * （`127.0.0.1` 还要求勾了"不校验合法域名"，且真机上 127.0.0.1 指向手机自己）。
- * 真机联调要把 `VITE_API_HOST` 指到局域网 IP 或内网穿透地址。
+ * 各环境的默认 BFF 地址。
+ * 微信端发布时使用微信后台已配置的 HTTPS 地址。回环地址用于本机开发工具，
+ * 真机联调通过 `VITE_API_HOST` 配置设备可以访问的地址。
  */
 const ENVS: Record<EnvName, EnvConfig> = {
   development: {
@@ -53,7 +43,7 @@ const ENVS: Record<EnvName, EnvConfig> = {
     debug: true,
   },
   production: {
-    // TODO 上线前替换为 MP BFF 的已备案 HTTPS 域名（不是 Java 网关域名）
+    // 发布微信端时通过 VITE_API_HOST 设置 BFF 的 HTTPS 合法域名。
     apiHost: 'https://mp-api.example.com',
     debug: false,
   },

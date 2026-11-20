@@ -14,8 +14,11 @@ import UnoCSS from 'unocss/vite'
 import { defineConfig } from 'vite'
 
 const resolveFromQueryString = createRequire(createRequire(import.meta.url).resolve('fast-querystring'))
+const apiProxy = { '/api': { target: 'http://127.0.0.1:8080', changeOrigin: true } }
 
-export default defineConfig({
+export default defineConfig(({ isPreview }) => ({
+  server: { proxy: apiProxy },
+  preview: { proxy: apiProxy },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -23,31 +26,33 @@ export default defineConfig({
       'fast-decode-uri-component': resolveFromQueryString.resolve('fast-decode-uri-component'),
     },
   },
-  plugins: [
-    UnoCSS(),
-    // https://uni-helper.js.org/vite-plugin-uni-components
-    Components({
-      dts: true,
-      // ⚠️ 只剩 uViewPro 一个 resolver：`ZPagingResolver()` 原来挂在这里，
-      //    但全项目没有一个 `<z-paging>` 标签（已 grep 确认），
-      //    留着它只会让 z-paging 这个依赖"看起来还在用"。
-      resolvers: [uViewProResolver()],
-    }),
-    // https://uni-helper.js.org/vite-plugin-uni-pages
-    UniPages(),
-    // https://uni-helper.js.org/vite-plugin-uni-manifest
-    UniManifest(),
-    // https://uni-helper.js.org/vite-plugin-uni-platform
-    UniPlatform(),
-    // https://github.com/uni-ku/root
-    UniRoot(),
-    // https://github.com/chouchouji/vite-plugin-component-placeholder
-    ComponentPlaceholder(),
-    // https://uni-helper.js.org/vite-plugin-uni-layouts
-    UniLayouts(),
-    // https://uni-helper.js.org/plugin-uni
-    Uni(),
-  ],
+  plugins: isPreview
+    ? []
+    : [
+        UnoCSS(),
+        // https://uni-helper.js.org/vite-plugin-uni-components
+        Components({
+          dts: true,
+          // ⚠️ 只剩 uViewPro 一个 resolver：`ZPagingResolver()` 原来挂在这里，
+          //    但全项目没有一个 `<z-paging>` 标签（已 grep 确认），
+          //    留着它只会让 z-paging 这个依赖"看起来还在用"。
+          resolvers: [uViewProResolver()],
+        }),
+        // https://uni-helper.js.org/vite-plugin-uni-pages
+        UniPages(),
+        // https://uni-helper.js.org/vite-plugin-uni-manifest
+        UniManifest(),
+        // https://uni-helper.js.org/vite-plugin-uni-platform
+        UniPlatform(),
+        // https://github.com/uni-ku/root
+        UniRoot(),
+        // https://github.com/chouchouji/vite-plugin-component-placeholder
+        ComponentPlaceholder(),
+        // https://uni-helper.js.org/vite-plugin-uni-layouts
+        UniLayouts(),
+        // https://uni-helper.js.org/plugin-uni
+        Uni(),
+      ],
   build: {
     target: 'es6',
     cssTarget: 'chrome61',
@@ -64,4 +69,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

@@ -7,7 +7,6 @@ import process from 'node:process'
  * 本项目的 `vitest`（4.1.11）与锁定的 `vite`（5.2.8）**不兼容**：
  * vitest 4 的模块运行器要 `vite/module-runner`，那是 Vite 6+ 才有的子路径，
  * 在 Vite 5 上直接报 `ERR_PACKAGE_PATH_NOT_EXPORTED`（实测，见下方"怎么发现的"）。
- * 而 `test/index.test.ts` 那条 automator 链路要连微信开发者工具，本机跑不了。
  * 所以这里用 vite 自己的 **SSR 模块加载器**（`ssrLoadModule`）：
  * 它能就地编译 TS、解析 `@/` 别名，正是各类 TS 测试运行器的底层机制。
  *

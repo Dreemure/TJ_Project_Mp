@@ -26,20 +26,10 @@ export default defineUniPages({
    * 例如 `src/pages/course/list.vue` —— 那样配置跟着页面走，不会散落两处。
    */
 
-  /**
-   * 底部标签栏。
-   *
-   * ⚠️ 两个硬性约束（改配置时会撞上，先写在这里）：
-   *   1. `iconPath` **必须是本地图片**，不支持字体图标/SVG/网络图 ——
-   *      所以图标是脚本画的 PNG，见 `scripts/gen-tabbar-icons.py`
-   *      （改主题色时改脚本里的色值重跑，不要手工改 PNG）；
-   *   2. tabBar 的每个 `pagePath` **必须同时出现在 `pages` 里**，
-   *      否则小程序启动会直接白屏报错 —— 页面文件放在 `src/pages/<name>/index.vue`，
-   *      uni-pages 插件会自动收集成 `pages/<name>/index`。
-   */
+  // 微信原生标签栏使用本地 PNG，路径由 uni-pages 收集。
   tabBar: {
-    color: '#999999', // --color-text-3
-    selectedColor: '#2080f7', // --color-main
+    color: '#77777a',
+    selectedColor: '#b94735',
     backgroundColor: '#ffffff',
     borderStyle: 'black',
     list: [
@@ -47,13 +37,25 @@ export default defineUniPages({
         pagePath: 'pages/index',
         text: '首页',
         iconPath: 'static/tabbar/home.png',
-        selectedIconPath: 'static/tabbar/home-active.png',
+        selectedIconPath: 'static/tabbar/home-selected.png',
+      },
+      {
+        pagePath: 'pages/category/index',
+        text: '分类',
+        iconPath: 'static/tabbar/category.png',
+        selectedIconPath: 'static/tabbar/category-selected.png',
+      },
+      {
+        pagePath: 'pages/cart/index',
+        text: '购物车',
+        iconPath: 'static/tabbar/cart.png',
+        selectedIconPath: 'static/tabbar/cart-selected.png',
       },
       {
         pagePath: 'pages/my/index',
         text: '我的',
         iconPath: 'static/tabbar/user.png',
-        selectedIconPath: 'static/tabbar/user-active.png',
+        selectedIconPath: 'static/tabbar/user-selected.png',
       },
     ],
   },

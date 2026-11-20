@@ -1,38 +1,21 @@
-/**
- * 全局基础样式（学生端小程序）。
- *
- * 三层分工（与 `TJ_Project_Protal`、`TJ_Project_Admin` 保持一致）：
- *   1. `:root` 设计令牌 —— CSS 变量，唯一事实来源，供 UnoCSS 与组件共用；
- *   2. reset 与少量语义类（小程序没有浏览器 UA 样式，reset 只做必要几条）；
- *   3. 组件自身样式写在各自的 `<style lang="scss" scoped>`。
- *
- * ⚠️ 这个文件早前只有一堆 SCSS 变量（`$primary-600` 之类），但那些变量
- * **只有在被 `@use` 的文件里才可见** —— `main.ts` 直接 `import` 它时什么都不会生效，
- * 等于这 75 行样式全是死代码；而且取值是一套与本站无关的 Tailwind 蓝。
- * 现已改成 CSS 变量 + 本站品牌色。
- *
- * 小程序端的注意点（与 H5 不同，改动时留意）：
- *   - `rpx` 是小程序的自适应单位（750rpx = 屏幕宽度），间距/字号优先用它；
- *   - `:root` 在部分小程序端不生效，所以变量同时挂到 `page`（小程序的根节点）上；
- *   - `position: fixed` 在小程序里兼容良好，自绘导航栏正是靠它。
- */
+// H5 的根节点和小程序 page 共用一套主题变量。
 
 /* ============================================================
    设计令牌
    ============================================================ */
 :root,
 page {
-  /* ---- 主色（与学生端门户/后台同一套：蓝为主色，暖橙为强调色）---- */
-  --color-main: #2080f7;
-  --color-hover: #519fff;
-  --color-active: #1c55cf;
-  --color-accent: #ff734f;
-  --color-accent-hover: #f16440;
+  --color-main: #b94735;
+  --color-hover: #ce5945;
+  --color-active: #963827;
+  --color-accent: #ce503a;
+  --color-accent-hover: #b74430;
+  --color-main-soft: #fff0eb;
 
   /* ---- 状态色 ---- */
   --color-success: #27ba9b;
   --color-warning: #e19a30;
-  --color-error: #ff4c4c;
+  --color-error: #c93635;
 
   /* ---- 背景 / 分割线 ---- */
   --color-bg: #f5f6f8;
@@ -50,8 +33,8 @@ page {
   --navbar-height: 44px;
   --tabbar-height: 50px;
   --radius-sm: 6rpx;
-  --radius: 12rpx;
-  --radius-lg: 20rpx;
+  --radius: 20rpx;
+  --radius-lg: 28rpx;
   --gap: 24rpx;
 }
 
@@ -59,27 +42,7 @@ page {
    reset（小程序没有 UA 默认样式，只处理真正需要的）
    ============================================================ */
 
-/*
-  ⚠️⚠️ 这一段 `page { background-color; color }` **依赖样式加载顺序**，改动前先读这里。
-
-  uview-pro 也定义了同权重的 `page` 规则（`App.vue` 里 `@import "uview-pro/index.scss"`）：
-      page { background-color: var(--u-bg-color); color: var(--u-main-color); }
-  它把全局底色设成 uview 的浅灰、文字设成 uview 的主色 —— 与本站品牌色不是一套。
-
-  两条规则**选择器完全相同、没有权重差**，唯一决定胜负的就是**谁在后**。
-  实测 `app.wxss` 里的顺序是：
-      uview 变量(15) → uview page 规则(154) → 我的令牌(50125) → 我的 page 规则(50126)
-  我的在后面，所以生效。这个顺序来自导入链：
-      `App.vue` 的 <style>（uview）  →  `main.ts` 的 `./assets/base.scss`（本文件）
-  **只要 base.scss 一直由 main.ts 导入、且排在 App.vue 之后，就是安全的。**
-
-  ⚠️ 如果哪天有人把本文件改成在 `App.vue` 的 <style> 里 `@import`（看起来更"集中"），
-     顺序就会反过来，**整站的背景色和文字色会悄悄变回 uview 的灰**，
-     而且不会有任何报错 —— 这种问题极难排查。所以：**不要移动这个导入**。
-
-  也不要试图用 `!important` 解决：小程序的 `!important` 支持在不同基础库上不一致，
-  为了一个能靠顺序稳定解决的事引入它，反而增加不确定性。
-*/
+// main.ts 在 App.vue 之后导入本文件，使 page 主题覆盖 uView Pro 的默认规则。
 page {
   background-color: var(--color-bg);
   color: var(--color-text);
@@ -127,11 +90,10 @@ button {
   background-color: var(--color-bg);
 }
 
-/* 卡片：小程序里到处是"白底圆角块"，固化下来避免每页重复写 4 个类 */
-.card {
-  background-color: var(--color-surface);
-  border-radius: var(--radius);
-  overflow: hidden;
+.mp-content {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
 }
 
 /* 单行 / 两行截断（小程序里 text 溢出必须显式处理） */
@@ -152,4 +114,26 @@ button {
 .divider {
   height: 1rpx;
   background-color: var(--color-border);
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #e9edf2 25%, #f7f8fa 37%, #e9edf2 63%);
+  background-size: 400% 100%;
+  animation: skeleton-shimmer 1.4s ease infinite;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+  }
 }

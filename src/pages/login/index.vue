@@ -25,6 +25,7 @@ import type { LoginResult, PhoneAuthEvent } from '@/api/auth'
  * （`WX_MINIAPP_APPID` / `WX_MINIAPP_SECRET` 为空）会返回 **503 + 一句说明缺什么的 msg**，
  * 本页把它原样提示出来，不做假成功。
  */
+import { onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import {
   extractPhoneCode,
@@ -33,6 +34,7 @@ import {
   wxLogin,
 } from '@/api/auth'
 import { toUserInfo } from '@/api/user'
+import { isLocalH5Preview } from '@/preview/mode'
 import { useUserStore } from '@/stores/user'
 
 const userStore = useUserStore()
@@ -61,16 +63,7 @@ function requireAgree(): boolean {
 }
 
 /**
- * 登录成功后的收尾：存**一对**令牌 + 存账号信息 + 回上一页。
- *
- * <p>⚠️ 这里**不再**多打一次 `/api/auth/me`：登录响应里已经带了完整的账号信息
- * （`userInfo`），再拉一次就是白多一个往返。需要"重新拉最新资料"的场景
- * （例如「我的」页每次显示时刷新）走 `getCurrentUser()`。
- *
- * <p>⚠️ `refreshToken` 必须一起存：只存 access token 的话，30 分钟后所有请求
- * 会因为没有东西可刷新而直接跳登录页 —— 用户会以为"这个 App 老是掉线"。
- * 后端在 Redis 不可用时会把 `refreshToken` 返回成 `null`（照常登录、只是不能续期），
- * 这里如实按 null 存，不编造。
+ * 保存访问令牌、刷新令牌和登录响应中的用户资料，再返回上一页或首页。
  */
 function afterLogin(result: LoginResult): void {
   userStore.setTokens(result.token, result.refreshToken)
@@ -148,6 +141,11 @@ async function handlePhoneLogin(event: PhoneAuthEvent): Promise<void> {
 function goHome(): void {
   uni.switchTab({ url: '/pages/index' })
 }
+
+onShow(() => {
+  if (isLocalH5Preview)
+    goHome()
+})
 </script>
 
 <template>
@@ -182,6 +180,15 @@ function goHome(): void {
     </view>
 
     <template v-else>
+      <!-- #ifdef H5 -->
+      <view class="actions">
+        <text class="hint">H5 预览可直接浏览课程。请在微信小程序中完成登录。</text>
+        <button class="btn btn--primary" @click="goHome">
+          浏览课程
+        </button>
+      </view>
+      <!-- #endif -->
+      <!-- #ifndef H5 -->
       <!-- 登录按钮区 -->
       <view class="actions">
         <!--
@@ -232,6 +239,7 @@ function goHome(): void {
       </view>
 
       <text class="hint">首次使用建议选择「手机号一键登录」</text>
+      <!-- #endif -->
     </template>
   </view>
 </template>

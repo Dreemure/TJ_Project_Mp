@@ -41,7 +41,7 @@ import { AUTH_API_PREFIX } from './prefix'
 export interface MpAccount {
   accountId: string
   userId: string
-  /** 微信 openid；手机号登录的账号为 null（所以它不能发起小程序支付） */
+  /** 微信 openid，缺失时无法发起小程序支付。 */
   openid: string | null
   cellPhone: string | null
   name: string | null
@@ -66,13 +66,8 @@ export interface LoginResult {
   /** 访问令牌有效期（秒）。短 TTL（默认 30 分钟）+ refresh 轮换，见下 */
   expiresIn: number
   /**
-   * 刷新令牌（一次性，30 天）。`null` = 服务端本次没能签发
-   * （它的存储依赖 Redis，Redis 不可用时后端选择"照常登录、只是没有续期能力"）。
-   *
-   * <p>⚠️ 前端不要自己拿它去调 `/api/auth/refresh`：续期逻辑**只有一处**，
-   * 在 `utils/request.ts` 的单飞刷新里。另起一套的后果很严重 ——
-   * refresh token 是一次性的且带重放检测，两个地方同时刷会互相作废，
-   * 并让后端判定"凭证泄露"从而吊销整条会话链（用户被强制下线）。
+   * 一次性刷新令牌，默认有效期 30 天。`null` 用于兼容旧响应，当前 BFF 必须创建会话后才返回登录成功。
+   * 由 `utils/request.ts` 统一协调并发续期。重复使用同一刷新令牌可能触发重放检测并吊销会话。
    */
   refreshToken: string | null
   /** refresh 有效期（秒）；没有 refreshToken 时为 0 */
@@ -81,16 +76,8 @@ export interface LoginResult {
 }
 
 /**
- * 调 `uni.login()` 拿 code。
- *
- * <p>⚠️ 两个要点：
- * <ol>
- *   <li>code **一次性**，用过就失效（重复使用微信侧返回 40163）。
- *       所以每次点登录都要重新获取，不能在页面里缓存复用。</li>
- *   <li>H5 端没有 `uni.login`（它是小程序/App 的能力）。这里用**运行时判断**
- *       提前拒绝并给出可读提示；不用条件编译是因为 `#ifdef` 分支里的 `return`
- *       会让 build 报"不可达代码"警告，而运行时判断同样有效且更简单。</li>
- * </ol>
+ * 在微信小程序里调用 `uni.login()` 获取一次性 code，每次登录重新获取。
+ * 其他运行环境返回提示，由调用方展示。
  */
 export function getWxCode(): Promise<string> {
   return new Promise<string>((resolve, reject) => {
@@ -161,9 +148,9 @@ export function extractPhoneCode(event: PhoneAuthEvent): string {
 export interface WxLoginPayload {
   /** `wx.login()` 返回的 code（一次性） */
   code: string
-  /** 可选：昵称，仅首次登录时落库 */
+  /** 可选昵称，BFF 在登录时更新。 */
   nickName?: string
-  /** 可选：头像地址，仅首次登录时落库 */
+  /** 可选头像地址，BFF 在登录时更新。 */
   avatarUrl?: string
 }
 
@@ -187,9 +174,7 @@ export function wxLogin(payload: WxLoginPayload): Promise<LoginResult> {
  * 手机号一键登录。
  * 接口：`POST /api/auth/phone-login`
  *
- * <p>⚠️ 手机号登录的账号**没有 openid**，因此发起小程序支付时后端会明确拒绝
- * （微信小程序支付必须要 openid）。这是产品层面的已知边界，不是 bug ——
- * 页面把后端的提示原样展示即可，见 `api/pay.ts` 的注释。
+ * 手机号登录按手机号创建或查找账号。若账号缺少 openid，小程序预下单会要求先用微信登录。
  */
 export function phoneLogin(payload: { code: string }): Promise<LoginResult> {
   return post<LoginResult>(
@@ -218,23 +203,9 @@ export interface LogoutResult {
  * 退出登录。
  * 接口：`POST /api/auth/logout` 🔒（需要带 access token）
  *
- * <h3>⚠️ 必须把**本地**的 refreshToken 一起传上去（这是这套设计里最容易搞错的一点）</h3>
- * 后端的 `revokeSessionOnLogout(refreshToken, accountId)` 分两条完全不同的路：
- * <ul>
- *   <li><b>带了</b> refreshToken → `{ mode: 'chain', chains: 1 }`，**只吊销本机这一条会话**，
- *       用户在平板/其它小程序上的登录不受影响；</li>
- *   <li><b>没带</b> → `{ mode: 'all' }`，吊销该账号**全部** refresh 会话，
- *       并把各条链配对的 access token jti 一并拉黑（"宁杀错不放过"的兜底）。</li>
- * </ul>
- * 后者是给"老客户端 / 手工调用 / 凭证已经丢了"准备的兜底。日常登出**少传这一个字段**，
- * 结果就是"我只在这个手机上退了登录，结果其它设备也全被踢了"—— 没有报错、没有提示，
- * 用户只会觉得"这 App 老是自己掉线"。所以调用方必须先把 store 里的 refreshToken 取出来再调。
- *
- * <p>⚠️ 因此**调用顺序不能反**：必须在 `userStore.clear()` **之前**调用本函数。
- * 清完本地登录态再调，refreshToken 已经没了，只能走上面那条"全杀"的路。
- *
- * <p>⚠️ 本地没有 refreshToken 时（登录时 Redis 抖过、服务端没签发）只能不带 body 调 ——
- * 那是服务端定义的兜底语义，前端不替它做决定。
+ * 传 `refreshToken` 时只注销 access token 对应的会话，省略时注销该账号的全部会话。
+ * BFF 通过 access token 确定账号和当前会话，`refreshToken` 字段是否存在用于选择注销范围。
+ * 调用应在 `userStore.clear()` 之前，以便请求仍能携带本地凭证。
  */
 export function logout(payload?: { refreshToken?: string }): Promise<LogoutResult> {
   // toast: false —— 失败提示由页面自己给：这里要区分"服务端会话可能没注销"这种

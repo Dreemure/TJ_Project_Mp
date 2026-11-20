@@ -5,7 +5,10 @@
   "private": true,
   "scripts": {
     "dev": "unh dev",
+    "dev:h5": "uni -p h5 --mode h5-local",
     "build": "unh build",
+    "build:h5": "uni build -p h5 --mode h5-local",
+    "preview:h5": "vite preview --host localhost --port 4174 --strictPort --outDir dist/build/h5",
     "about": "unh info",
     "type-check": "vue-tsc --noEmit",
     "lint": "eslint .",

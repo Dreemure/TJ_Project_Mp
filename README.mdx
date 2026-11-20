@@ -1,4 +1,4 @@
-# 天玑学堂 · 小程序端
+# 天机学堂 · 小程序端
 
 自实现黑马「天机学堂」的小程序端，基于 **uni-app + uni-helper 工具链 + Vite 5**，
 用 `vite-plugin-uni-pages` 做文件路由、`uview-pro` 做 UI、Pinia 做状态。
@@ -27,22 +27,27 @@
 
 | 模块 | 页面 | 说明 |
 |:--|:--|:--|
-| 首页 | `pages/index` | 推荐内容展示 |
-| 课程 | `pages/course/list`、`pages/course/detail` | 列表（**下拉刷新 + 触底加载更多**）、详情（**小程序支付**） |
-| 搜索 | `pages/search/index` | 关键词搜索 |
-| 学习 | `pages/learning/index` | 在学 / 已学完（Tab 切换、进度条） |
+| 首页与分类 | `pages/index`、`pages/category/index` | 课程推荐、四个快捷入口、分级分类 |
+| 课程与搜索 | `pages/course/`、`pages/search/index` | 搜索、分页、课程介绍、目录与收藏 |
+| 购物车 | `pages/cart/index` | 勾选、全选、移出和结算 |
+| 订单 | `pages/order/` | 确认订单、免费报名、微信支付、支付结果和订单管理 |
+| 学习 | `pages/learning/` | 学习进度、课程目录、试看与断点续播 |
 | 登录 | `pages/login/index` | **微信一键登录** + **手机号一键登录**（`open-type="getPhoneNumber"`） |
-| 我的 | `pages/my/index`、`pages/my/profile` | 个人中心、资料编辑 |
+| 我的 | `pages/my/` | 订单及学习概览、课程收藏、个人资料 |
 
 ## 快速开始
 
 ```powershell
 pnpm install
-pnpm dev                                        # H5 预览 http://localhost:5173
+pnpm dev:h5                                     # H5 开发 http://localhost:5173
+pnpm build:h5                                   # 产物 dist/build/h5
+pnpm preview:h5                                 # H5 构建预览 http://localhost:4174
 
 # 构建微信小程序（直调 uni CLI，绕开 unh 的依赖检查）
 node_modules\.bin\uni.cmd build -p mp-weixin    # 产物 dist/build/mp-weixin
 ```
+
+H5 本地模式可直接体验全部页面。课程目录和搜索使用 BFF 数据。购物车、收藏、演示订单、资料和学习记录保存在当前浏览器。微信支付和点播需要正式的小程序与服务端配置。
 
 用微信开发者工具打开 `dist/build/mp-weixin`。
 ⚠️ 开发者工具需**已登录**（否则报 `errcode=41001`）；`appid` 是占位值，真机预览需换成你自己的。
@@ -61,7 +66,7 @@ node_modules\.bin\uni.cmd build -p mp-weixin    # 产物 dist/build/mp-weixin
                                                         └─ user
 ```
 
-后端地址在 `src/config/env.ts` 里按环境配置（开发默认 `http://127.0.0.1:10010`）。
+后端地址在 `src/config/env.ts` 里按环境配置（开发默认 `http://127.0.0.1:8080`）。H5 本地模式通过 Vite 将同源的 `/api` 请求代理到这个端口。
 
 **为什么保留 BFF**：微信登录、openid、手机号账号、移动端展示模型和会话轮换是小程序特有逻辑；
 课程、学习、订单、价格和支付状态仍由 Java 领域服务负责，避免形成第二套业务数据库访问。

@@ -4,6 +4,8 @@
 
 import type { MpAccount } from './auth'
 import type { UserInfo } from '@/stores/user'
+import { readPreviewProfile, savePreviewProfile } from '@/preview/account'
+import { isLocalH5Preview } from '@/preview/mode'
 import { get, put } from '@/utils/request'
 import { AUTH_API_PREFIX, PROFILE_API_PREFIX } from './prefix'
 
@@ -51,7 +53,9 @@ export function toUserInfo(account: MpAccount): UserInfo {
  * <p>拉取失败**不应该**让登录失败，所以调用方要自己 try/catch
  * （见 `pages/login/index.vue`）。
  */
-export function getCurrentUser(): Promise<UserInfo> {
+export async function getCurrentUser(): Promise<UserInfo> {
+  if (isLocalH5Preview)
+    return readPreviewProfile()
   return get<MpAccount>(`${AUTH_API_PREFIX}/me`).then(toUserInfo)
 }
 
@@ -84,12 +88,16 @@ export interface UserUpdatePayload {
  * <h3>⚠️ 写的是小程序自己的账号表</h3>
  * 它写 `tj_user.mp_account`，**不会**改 Java 侧的 `tj_user.user_detail`。
  * 也就是说同一个用户在两边的昵称可能不同 —— 这是**有意的**（各自维护），
- * 不要为了"看起来同步"去两边互相写（见 `docs/diff-vs-java.md` 3.3 节第 2 条）。
+ * 两端分别维护自己的资料，详见 `TJ_Project_Mp_Api/docs/diff-vs-java.md`。
  *
  * <p>后端响应是 `{ updated: ["name"], profile: {...} }`；这里不返回它，
  * 因为调用方已经知道自己改了什么，而"回填整份 profile"属于资料页的职责。
  */
-export function updateUser(payload: UserUpdatePayload): Promise<void> {
+export async function updateUser(payload: UserUpdatePayload): Promise<void> {
+  if (isLocalH5Preview) {
+    savePreviewProfile(payload)
+    return
+  }
   const body: UserUpdatePayload = {}
   if (payload.name !== undefined) {
     body.name = payload.name

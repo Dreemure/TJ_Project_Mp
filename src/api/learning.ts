@@ -11,7 +11,9 @@
  */
 
 import type { PageResult } from './types'
-import { get } from '@/utils/request'
+import { readPreviewCourses } from '@/preview/account'
+import { isLocalH5Preview } from '@/preview/mode'
+import { get, post } from '@/utils/request'
 import { LEARNING_API_PREFIX } from './prefix'
 
 /** 学习进度（对应后端 `MyCourseView`） */
@@ -45,6 +47,48 @@ export interface LearningOverview {
   learning: LearningItem[]
   /** 已学完 */
   finished: LearningItem[]
+}
+
+export interface SectionProgress {
+  sectionId: string
+  moment: number
+  finished: boolean
+}
+
+export interface CourseProgress {
+  learnedSections: number
+  totalSections: number
+  progressPercent: number
+  latestSectionId: string | null
+  sections: SectionProgress[]
+}
+
+interface ProgressReceipt extends SectionProgress {
+  learnedSections: number
+  progressPercent: number
+}
+
+export function fetchCourseProgress(courseId: string): Promise<CourseProgress> {
+  return get<CourseProgress>(
+    `${LEARNING_API_PREFIX}/progress/${encodeURIComponent(courseId)}`,
+    undefined,
+    { toast: false },
+  )
+}
+
+export function fetchPlaybackUrl(courseId: string, sectionId: string): Promise<{ mediaUrl: string }> {
+  return get<{ mediaUrl: string }>(
+    `${LEARNING_API_PREFIX}/playback/${encodeURIComponent(courseId)}/${encodeURIComponent(sectionId)}`,
+    undefined,
+    { toast: false },
+  )
+}
+
+export function saveSectionProgress(
+  courseId: string,
+  progress: SectionProgress,
+): Promise<ProgressReceipt> {
+  return post<ProgressReceipt>(`${LEARNING_API_PREFIX}/progress`, { courseId, ...progress }, { toast: false })
 }
 
 /**
@@ -100,29 +144,28 @@ const MAX_PAGES = 10
  *
  * @param pageNo 页码，从 1 开始（"加载更多"传上一页 + 1）
  */
-export function fetchMyLearning(pageNo = 1): Promise<LearningPage> {
-  return get<PageResult<LearningItem>>(`${LEARNING_API_PREFIX}/my-courses`, {
-    pageNo,
-    pageSize: PAGE_SIZE,
-  }).then((page) => {
-    const list = page.list ?? []
-    const current = page.pageNo ?? pageNo
-    const size = page.pageSize || PAGE_SIZE
-    const total = page.total ?? list.length
-    return {
-      learning: list.filter(item => item.status !== 2),
-      finished: list.filter(item => item.status === 2),
-      total,
-      pageNo: current,
-      pageSize: size,
-      /**
-       * ⚠️ 用 `pageNo * pageSize < total` 判断，不要用 `page.list.length === PAGE_SIZE`：
-       * 前者是后端文档（`docs/api.md` §1.1）给的口径，后者在"最后一页刚好满"时会多请求一页空的。
-       * 也不能用 `pages` 字段 —— 这个接口**根本不返回它**（见 `api/types.ts` 的说明）。
-       */
-      hasMore: current * size < total,
-    }
-  })
+export async function fetchMyLearning(pageNo = 1): Promise<LearningPage> {
+  const demoCourses = isLocalH5Preview ? readPreviewCourses() : undefined
+  const page = demoCourses
+    ? { list: demoCourses.slice((pageNo - 1) * PAGE_SIZE, pageNo * PAGE_SIZE), pageNo, pageSize: PAGE_SIZE, total: demoCourses.length }
+    : await get<PageResult<LearningItem>>(`${LEARNING_API_PREFIX}/my-courses`, { pageNo, pageSize: PAGE_SIZE })
+  const list = page.list ?? []
+  const current = page.pageNo ?? pageNo
+  const size = page.pageSize || PAGE_SIZE
+  const total = page.total ?? list.length
+  return {
+    learning: list.filter(item => item.status !== 2),
+    finished: list.filter(item => item.status === 2),
+    total,
+    pageNo: current,
+    pageSize: size,
+    /**
+     * ⚠️ 用 `pageNo * pageSize < total` 判断，不要用 `page.list.length === PAGE_SIZE`：
+     * 前者是后端文档（`docs/api.md` §1.1）给的口径，后者在"最后一页刚好满"时会多请求一页空的。
+     * 也不能用 `pages` 字段 —— 这个接口**根本不返回它**（见 `api/types.ts` 的说明）。
+     */
+    hasMore: current * size < total,
+  }
 }
 
 /**

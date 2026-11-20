@@ -1,394 +1,156 @@
 <script setup lang="ts">
-import type { Category, CourseCard } from '@/api/course'
-import { onPageScroll } from '@dcloudio/uni-app'
-
-/**
- * 首页（学生端小程序）。
- *
- * 结构：自绘导航栏（含搜索入口） → 分类快捷入口 → 精品好课 → 新课推荐 → 底部安全区。
- *
- * 数据全部来自 `@/api/course`，**已经是真实请求**（打的是小程序自己的后端
- * `TJ_Project_Mp_Api` BFF）。课程与分类接口在 BFF 是"可选登录"的，
- * 所以未登录也能出内容 —— 首页不会因为没登录而空白。
- */
+import type { CourseCard } from '@/api/course'
+import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
-import {
-  courseMeta,
-  fetchBestCourses,
-  fetchCategories,
-  fetchNewCourses,
-  formatPrice,
-} from '@/api/course'
+import { fetchBestCourses, fetchNewCourses } from '@/api/course'
+import CourseTile from '@/components/CourseTile.vue'
 
-/* ------------------------------------------------------------------
-   1. 导航栏滚动状态
-   ------------------------------------------------------------------ */
-/**
- * 滚动距离（px）。
- * 首页顶部是搜索入口，所以导航栏初始是**透明**的；滚下去之后必须变实色，
- * 否则标题会和内容糊在一起。这个值只用于切换一个布尔量，不做动画插值，
- * 避免在小程序里每帧 setData 造成掉帧。
- */
-const scrollTop = ref(0)
+const shortcuts = [
+  { label: '课程分类', icon: 'technology', url: '/pages/category/index', tab: true },
+  { label: '全部课程', icon: 'design', url: '/pages/course/list', tab: false },
+  { label: '我的课程', icon: 'exam', url: '/pages/learning/index', tab: false },
+  { label: '学习助手', icon: 'language', url: '/pages/assistant/index', tab: false },
+]
 
-/** 超过这个距离就把导航栏切成实色 */
-const NAVBAR_SOLID_THRESHOLD = 40
+const sections = [
+  { key: 'featured', label: '精选好课' },
+  { key: 'recent', label: '新课上架' },
+] as const
 
-const navbarSolid = computed(() => scrollTop.value > NAVBAR_SOLID_THRESHOLD)
+type CourseSection = (typeof sections)[number]['key']
 
-/**
- * 页面滚动。
- *
- * 用 `@dcloudio/uni-app` 导出的组合式 `onPageScroll`，而不是 Options API 里那个同名钩子 ——
- * 组合式写法在 `<script setup>` 里可用、类型完整，也不需要为了一个回调
- * 额外开一个 `<script>` 块做桥接（那是早期 uni-app 的写法）。
- */
-onPageScroll((event) => {
-  scrollTop.value = Number(event.scrollTop) || 0
-})
+const activeSection = ref<CourseSection>('featured')
+const featured = ref<CourseCard[]>([])
+const recent = ref<CourseCard[]>([])
+const errors = ref({ featured: false, recent: false })
+const loading = ref(true)
+const currentCourses = computed(() => activeSection.value === 'featured' ? featured.value : recent.value)
 
-/* ------------------------------------------------------------------
-   2. 分类快捷入口（取前 4 个，其余在课程列表页看全部）
-   ------------------------------------------------------------------ */
-/** 图标底色：与分类一一对应，纯色块占位，避免为占位引入图片资源 */
-const CATEGORY_COLORS = ['#2080f7', '#27ba9b', '#e19a30', '#ff734f']
-
-const categories = ref<Category[]>([])
-
-const quickEntries = computed(() =>
-  categories.value
-    .slice(0, 4)
-    .map((c, i) => ({ ...c, color: CATEGORY_COLORS[i % CATEGORY_COLORS.length]! })),
-)
-
-/* ------------------------------------------------------------------
-   3. 课程数据
-   ------------------------------------------------------------------ */
-const bestCourses = ref<CourseCard[]>([])
-const newCourses = ref<CourseCard[]>([])
-
-/**
- * 并发拉首页三块数据。
- *
- * <p>用 `Promise.allSettled` 而不是 `all`：三块内容互相独立，
- * 让"推荐位挂了"连带把"分类入口"也清空是没道理的。
- * 失败的块保持空数组（页面显示空态），而不是整页报错。
- *
- * <p>请求层已经统一 toast 过错误了，这里只负责不让异常冒到 setup 外面
- * （setup 里未捕获的 rejection 在小程序端会打印一段很难看懂的错误）。
- */
-async function loadHome(): Promise<void> {
-  const [cats, best, fresh] = await Promise.allSettled([
-    fetchCategories(),
-    fetchBestCourses(),
-    fetchNewCourses(),
-  ])
-  if (cats.status === 'fulfilled') {
-    categories.value = cats.value
+async function loadCourses(): Promise<void> {
+  loading.value = true
+  const [best, newest] = await Promise.allSettled([fetchBestCourses(), fetchNewCourses()])
+  featured.value = best.status === 'fulfilled' ? best.value : []
+  recent.value = newest.status === 'fulfilled' ? newest.value : []
+  errors.value = {
+    featured: best.status === 'rejected',
+    recent: newest.status === 'rejected',
   }
-  if (best.status === 'fulfilled') {
-    bestCourses.value = best.value
-  }
-  if (fresh.status === 'fulfilled') {
-    newCourses.value = fresh.value
-  }
+  loading.value = false
 }
 
-// 首页不依赖路由参数，setup 阶段直接发起（不需要 onLoad 那层间接）
-void loadHome()
+function openShortcut(item: (typeof shortcuts)[number]): void {
+  if (item.tab)
+    uni.switchTab({ url: item.url })
+  else
+    uni.navigateTo({ url: item.url })
+}
 
-/* ------------------------------------------------------------------
-   4. 跳转
-   ------------------------------------------------------------------ */
-function goSearch(): void {
+function openSearch(): void {
   uni.navigateTo({ url: '/pages/search/index' })
 }
 
-/** 分类入口：跳到课程列表页并按分类过滤（id 是字符串，原样进 URL） */
-function goCategory(categoryId: string): void {
-  uni.navigateTo({ url: `/pages/course/list?categoryId=${categoryId}` })
-}
-
-/** 「更多」：不带分类，进全部课程 */
-function goCourseList(): void {
+function openCourseList(): void {
   uni.navigateTo({ url: '/pages/course/list' })
 }
 
-function goCourse(id: string): void {
-  uni.navigateTo({ url: `/pages/course/detail?id=${id}` })
-}
+onLoad(loadCourses)
+onPullDownRefresh(async () => {
+  try {
+    await loadCourses()
+  }
+  finally {
+    uni.stopPullDownRefresh()
+  }
+})
+
+definePage({ style: { enablePullDownRefresh: true } })
 </script>
 
 <template>
   <view class="page">
-    <!--
-      导航栏：初始透明，滚动后变实色。
-      组件内部已带高度占位，所以下面**不需要**再写 padding-top。
-    -->
-    <NavBar :transparent="!navbarSolid" title="天机学堂" :show-back="false" />
+    <NavBar title="天机学堂" :show-back="false" />
+    <view class="mp-content px-24rpx pb-56rpx pt-14rpx">
+      <button
+        class="mb-22rpx h-78rpx w-full flex items-center gap-14rpx rounded-40rpx bg-white px-24rpx text-left t-26 text-ink-2"
+        @click="openSearch"
+      >
+        <u-icon name="search" size="32" />
+        <text>搜索课程</text>
+      </button>
 
-    <!--
-      搜索入口：独立一行，而不是塞进导航栏的右侧插槽 ——
-      微信小程序右上角胶囊是原生层、永远在最上层，右侧区域不可用。
-    -->
-    <view class="search-entry">
-      <view class="search-entry__box" hover-class="search-entry__box--active" @click="goSearch">
-        <view class="search-entry__icon" />
-        <text class="search-entry__text">搜索课程</text>
+      <view class="hero-banner relative min-h-254rpx flex items-center overflow-hidden rounded-28rpx">
+        <image class="absolute inset-0 h-full w-full" src="/static/home-study-hero.jpg" mode="aspectFill" aria-hidden="true" />
+        <view class="relative fx-col items-start gap-16rpx px-28rpx py-24rpx">
+          <text class="text-42rpx font-700 text-ink leading-tight">找到想学的课</text>
+          <button
+            class="min-h-61rpx rounded-32rpx bg-main px-24rpx t-24 t-bold text-white"
+            hover-class="opacity-80"
+            @click="openCourseList"
+          >
+            浏览全部课程
+          </button>
+        </view>
       </view>
-    </view>
 
-    <!-- 分类快捷入口 -->
-    <view class="section card">
-      <view class="quick">
-        <view
-          v-for="item in quickEntries"
-          :key="item.id"
-          class="quick__item"
-          hover-class="quick__item--active"
-          @click="goCategory(item.id)"
+      <view class="mt-22rpx grid grid-cols-4 rounded-24rpx bg-white px-8rpx py-22rpx">
+        <button
+          v-for="item in shortcuts"
+          :key="item.label"
+          class="min-w-0 fx-col items-center gap-10rpx rounded-16rpx py-4rpx t-24 leading-snug text-ink"
+          hover-class="bg-surface-2"
+          @click="openShortcut(item)"
         >
-          <view class="quick__icon" :style="{ backgroundColor: item.color }" />
-          <text class="quick__name">{{ item.name }}</text>
+          <image
+            class="h-82rpx w-82rpx rounded-22rpx"
+            :src="`/static/category-icons/${item.icon}.png`"
+            mode="aspectFill"
+          />
+          <text>{{ item.label }}</text>
+        </button>
+      </view>
+
+      <view class="mt-34rpx">
+        <view class="fx-between mb-12rpx">
+          <text class="text-36rpx font-700 text-ink">课程推荐</text>
+          <button class="h-56rpx px-8rpx t-24 text-main" @click="openCourseList">
+            查看全部
+          </button>
+        </view>
+        <view class="mb-18rpx flex gap-12rpx">
+          <button
+            v-for="item in sections"
+            :key="item.key"
+            class="h-60rpx rounded-32rpx px-22rpx t-24"
+            :class="activeSection === item.key ? 'bg-main-soft text-main t-bold' : 'bg-white text-ink-2'"
+            @click="activeSection = item.key"
+          >
+            {{ item.label }}
+          </button>
+        </view>
+
+        <view v-if="loading" class="grid grid-cols-2 gap-16rpx" aria-label="加载课程">
+          <view v-for="item in 2" :key="item" class="skeleton-shimmer h-246rpx rounded-20rpx" />
+        </view>
+        <view v-else-if="errors[activeSection]" class="card-pad fx-between gap-16rpx">
+          <text class="t-26 text-ink-2">课程暂时加载失败</text>
+          <button class="min-h-56rpx shrink-0 px-10rpx t-26 text-main" @click="loadCourses">
+            重试
+          </button>
+        </view>
+        <view v-else-if="currentCourses.length === 0" class="card-pad t-26 text-ink-2">
+          暂无课程推荐
+        </view>
+        <view v-else class="grid gap-16rpx" :class="currentCourses.length === 1 ? 'grid-cols-1' : 'grid-cols-2'">
+          <CourseTile v-for="course in currentCourses" :key="course.id" :course="course" />
         </view>
       </view>
     </view>
-
-    <!-- 精品好课 -->
-    <view class="section">
-      <view class="section__head">
-        <text class="section__title">精品好课</text>
-        <text class="section__more" @click="goCourseList">更多</text>
-      </view>
-      <view class="course-list">
-        <view
-          v-for="item in bestCourses"
-          :key="item.id"
-          class="course card"
-          hover-class="course--active"
-          @click="goCourse(item.id)"
-        >
-          <view class="course__cover" />
-          <view class="course__body">
-            <text class="course__name">{{ item.name }}</text>
-            <view class="course__meta">
-              <text class="course__sub">{{ courseMeta(item) }}</text>
-            </view>
-            <text class="course__price" :class="item.price === 0 ? 'course__price--free' : ''">
-              {{ formatPrice(item.price) }}
-            </text>
-          </view>
-        </view>
-      </view>
-    </view>
-
-    <!-- 新课推荐 -->
-    <view class="section">
-      <view class="section__head">
-        <text class="section__title">新课推荐</text>
-        <text class="section__more" @click="goCourseList">更多</text>
-      </view>
-      <view class="course-list">
-        <view
-          v-for="item in newCourses"
-          :key="item.id"
-          class="course card"
-          hover-class="course--active"
-          @click="goCourse(item.id)"
-        >
-          <view class="course__cover course__cover--new" />
-          <view class="course__body">
-            <text class="course__name">{{ item.name }}</text>
-            <view class="course__meta">
-              <text class="course__sub">{{ courseMeta(item) }}</text>
-            </view>
-            <text class="course__price" :class="item.price === 0 ? 'course__price--free' : ''">
-              {{ formatPrice(item.price) }}
-            </text>
-          </view>
-        </view>
-      </view>
-    </view>
-
-    <!--
-      底部安全区：全面屏底部有 Home Indicator，
-      不留白的话最后一张卡片会被遮住。`env()` 在小程序里同样生效。
-    -->
-    <view class="safe-bottom" />
   </view>
 </template>
 
 <style lang="scss" scoped>
-/* 搜索入口：独立一行，避开右上角胶囊 */
-.search-entry {
-  padding: 0 24rpx 12rpx;
-}
-
-.search-entry__box {
-  display: flex;
-  align-items: center;
-  height: 72rpx;
-  padding: 0 24rpx;
-  background-color: rgb(255 255 255 / 92%);
-  border-radius: 36rpx;
-  box-shadow: 0 2rpx 12rpx rgb(0 0 0 / 6%);
-
-  &--active {
-    background-color: #f2f3f5;
-  }
-}
-
-/* 纯 CSS 放大镜：一个圆 + 一根斜线，省掉图标字体依赖（小程序里图标字体易首屏闪空） */
-.search-entry__icon {
-  position: relative;
-  width: 26rpx;
-  height: 26rpx;
-  margin-right: 14rpx;
-  border: 3rpx solid var(--color-text-3);
-  border-radius: 50%;
-
-  &::after {
-    position: absolute;
-    right: -10rpx;
-    bottom: -6rpx;
-    width: 12rpx;
-    height: 3rpx;
-    background-color: var(--color-text-3);
-    content: '';
-    transform: rotate(45deg);
-  }
-}
-
-.search-entry__text {
-  font-size: 26rpx;
-  color: var(--color-text-3);
-}
-
-/* 区块通用间距 */
-.section {
-  margin: 24rpx;
-}
-
-.section__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 20rpx;
-}
-
-.section__title {
-  font-size: 34rpx;
-  font-weight: 600;
-  color: var(--color-text);
-}
-
-.section__more {
-  font-size: 24rpx;
-  color: var(--color-text-3);
-}
-
-/* 分类快捷入口 */
-.quick {
-  display: flex;
-  padding: 32rpx 0;
-}
-
-.quick__item {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-
-  &--active {
-    opacity: 0.7;
-  }
-}
-
-.quick__icon {
-  width: 88rpx;
-  height: 88rpx;
-  margin-bottom: 12rpx;
-  border-radius: 24rpx;
-}
-
-.quick__name {
-  font-size: 24rpx;
-  color: var(--color-text-2);
-}
-
-/* 课程卡片：封面在左、信息在右的横向布局，比大图卡更省首屏高度 */
-.course-list {
-  display: flex;
-  flex-direction: column;
-  gap: 20rpx;
-}
-
-.course {
-  display: flex;
-  padding: 20rpx;
-
-  &--active {
-    background-color: var(--color-surface-2);
-  }
-}
-
-.course__cover {
-  flex-shrink: 0;
-  width: 200rpx;
-  height: 120rpx;
-  margin-right: 20rpx;
-  background-color: #e8f0fe;
-  border-radius: 12rpx;
-
-  /* 新课用暖橙浅底区分，与"精品好课"形成视觉节奏 */
-  &--new {
-    background-color: #ffece5;
-  }
-}
-
-.course__body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: space-between;
-  /* 不加 min-width，内部文字的截断在小程序里不生效 */
-  min-width: 0;
-}
-
-.course__name {
-  display: -webkit-box;
-  overflow: hidden;
-  font-size: 28rpx;
-  line-height: 1.4;
-  color: var(--color-text);
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.course__meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 8rpx;
-}
-
-.course__sub {
-  font-size: 22rpx;
-  color: var(--color-text-3);
-}
-
-.course__price {
-  margin-top: 8rpx;
-  font-size: 30rpx;
-  font-weight: 600;
-  color: var(--color-accent);
-
-  &--free {
-    color: var(--color-success);
-  }
-}
-
-.safe-bottom {
-  height: calc(40rpx + env(safe-area-inset-bottom));
+.hero-banner {
+  background-color: #f1d9c4;
+  aspect-ratio: 2.65;
 }
 </style>

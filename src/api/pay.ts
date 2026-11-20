@@ -13,7 +13,7 @@
  * <ol>
  *   <li><b>预下单只传 `orderId`</b>。老实现要传 `bizOrderNo / bizUserId / amount /
  *       orderInfo / openId` 一大堆（Java 侧 `tj-pay` 的形状）。这边的后端从
- *       **token 认出用户**、从**数据库算出金额**、从**账号表取 openid** ——
+ *       **token 认出用户**、从**Java 订单读取应付金额**、从**小程序账号读取 openid** ——
  *       前端能少传一个字段，就少一个能被篡改/传错的字段。金额尤其不能由前端给。</li>
  *   <li><b>返回的是嵌套结构</b>：`{ orderId, payOrderNo, amount, payParams: {...} }`，
  *       交给 `uni.requestPayment` 的是里面的 `payParams`。</li>
@@ -23,7 +23,7 @@
  * </ol>
  *
  * <p><b>关于 openid</b>：小程序支付必须要 openid，但**不需要前端传** ——
- * 手机号登录的账号没有 openid，后端会在预下单时给出明确提示
+ * 账号缺少 openid 时，后端会在预下单时给出提示
  * （不是 500，也不是"支付失败"）。页面把这个 msg 原样展示即可。
  */
 
@@ -240,10 +240,9 @@ export interface PrepayResult {
  *
  * <p>常见错误（都由后端给出可读 `msg`）：
  * <ul>
- *   <li>**503** 服务端未配置支付凭据（`msg` 会列出缺哪几个环境变量）——
- *       这类错误**重试无用**，要提示用户联系管理员；</li>
- *   <li>订单不是待支付 / 不是自己的 → 400 / 403 / 404；</li>
- *   <li>账号没有 openid（手机号登录）→ 明确提示。</li>
+ *   <li>支付服务不可用时显示后端返回的错误信息。</li>
+ *   <li>订单状态或归属不符合支付条件时，服务端拒绝预下单。</li>
+ *   <li>账号缺少 openid 时提示先用微信登录。</li>
  * </ul>
  */
 export function applyMiniAppPay(orderId: string): Promise<PrepayResult> {

@@ -45,6 +45,8 @@ export const LEARNING_API_PREFIX = `${API_PREFIX}/learning`
 /** 订单（对应 Java 侧的 `/trade/**`） */
 export const ORDER_API_PREFIX = `${API_PREFIX}/order`
 
+export const CART_API_PREFIX = `${API_PREFIX}/cart`
+
 /** 支付：预下单、支付状态、能力自检、微信回调 */
 export const PAY_API_PREFIX = `${API_PREFIX}/pay`
 

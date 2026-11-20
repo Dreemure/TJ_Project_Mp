@@ -6,12 +6,20 @@
 type _LocationUrl =
   "/pages/index" |
   "/pages/assistant/index" |
+  "/pages/cart/index" |
+  "/pages/category/index" |
   "/pages/course/detail" |
   "/pages/course/list" |
   "/pages/learning/index" |
+  "/pages/learning/study" |
   "/pages/login/index" |
+  "/pages/my/favorites" |
   "/pages/my/index" |
   "/pages/my/profile" |
+  "/pages/order/checkout" |
+  "/pages/order/detail" |
+  "/pages/order/index" |
+  "/pages/order/result" |
   "/pages/search/index";
 
 interface NavigateToOptions {
@@ -20,7 +28,7 @@ interface NavigateToOptions {
 interface RedirectToOptions extends NavigateToOptions {}
 
 interface SwitchTabOptions {
-  url: "/pages/index" | "/pages/my/index"
+  url: "/pages/index" | "/pages/category/index" | "/pages/cart/index" | "/pages/my/index"
 }
 
 type ReLaunchOptions = NavigateToOptions | SwitchTabOptions;

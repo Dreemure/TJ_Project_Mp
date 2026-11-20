@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import type { AiMessage, AiReference, AiVote } from '@/api/aigc'
 import { onHide, onShow } from '@dcloudio/uni-app'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { AnswerCancellation, streamAnswer } from '@/api/aigc'
 import { recordAudio, stopRecording, synthesizeSpeech, transcribeAudio } from '@/api/aigc-audio'
+import SignInRequired from '@/components/SignInRequired.vue'
+import { isLocalH5Preview } from '@/preview/mode'
+import { useUserStore } from '@/stores/user'
 import { get, post, request } from '@/utils/request'
 
 const capabilities = ref({ chatEnabled: false, audioEnabled: false })
+const userStore = useUserStore()
 const recording = ref(false)
 const audioBusy = ref(false)
 let active = true
@@ -19,7 +23,22 @@ const busy = ref(false)
 const error = ref('')
 const messages = ref<AiMessage[]>([])
 let generation: AnswerCancellation | undefined
-const history = ref<{ id: string, title: string }[]>([])
+interface SessionSummary {
+  id: string
+  title: string
+}
+
+const history = ref<SessionSummary[]>([])
+const canSend = computed(() =>
+  capabilities.value.chatEnabled
+  && !busy.value
+  && !audioBusy.value
+  && !recording.value
+  && question.value.trim().length > 0,
+)
+const canRecord = computed(() =>
+  capabilities.value.audioEnabled && !busy.value && !audioBusy.value,
+)
 // #ifdef H5
 let browserAudio: HTMLAudioElement | undefined
 let browserUrl = ''
@@ -132,7 +151,12 @@ async function refresh() {
 async function create() {
   if (busy.value || audioBusy.value || recording.value)
     return
-  await createSession()
+  try {
+    await createSession()
+  }
+  catch (e) {
+    fail(e)
+  }
 }
 async function createSession() {
   const session = await post<{ id: string }>('/api/aigc/session')
@@ -274,137 +298,157 @@ async function stop() {
 async function remove(id: string) {
   if (busy.value)
     return
-  await request(`/api/aigc/session/${id}`, { method: 'DELETE' })
-  if (sessionId.value === id)
-    await create()
-  await refresh()
+  try {
+    await request(`/api/aigc/session/${id}`, { method: 'DELETE' })
+    if (sessionId.value === id) {
+      sessionId.value = ''
+      courses.value = []
+      messages.value = []
+    }
+    await refresh()
+  }
+  catch (e) {
+    fail(e)
+  }
 }
-onMounted(async () => {
+watch(() => userStore.canViewAccount, async (canViewAccount) => {
+  if (!canViewAccount)
+    return
   try {
     capabilities.value = await get('/api/aigc/capabilities')
     await refresh()
     if (history.value[0])
       await select(history.value[0].id)
-    else await create()
   }
   catch (e) {
     error.value = e instanceof Error ? e.message : '请先登录'
   }
-})
+}, { immediate: true })
 </script>
 
 <template>
-  <view class="assistant">
-    <view class="title">
+  <view class="assistant px-28rpx pb-32rpx pt-100rpx">
+    <view class="mb-24rpx text-38rpx font-600">
       天机学习助手
-    </view><view v-if="!capabilities.chatEnabled" class="hint">
-      学习助手暂未启用，会话记录仍可查看。
-    </view><button :disabled="busy" @click="create">
-      新会话
-    </button><scroll-view scroll-x class="history">
-      <view v-for="session in history" :key="session.id" class="session">
-        <text @click="select(session.id)">{{ session.title }}</text><text @click="rename(session.id)"> 改名 </text><text @click="remove(session.id)"> × </text>
+    </view>
+    <SignInRequired
+      v-if="!userStore.canViewAccount"
+      message="登录后可以向学习助手提问和查看历史会话。"
+    />
+    <template v-else>
+      <view v-if="isLocalH5Preview" class="hint text-24rpx">
+        本地演示 · 回复为示例
       </view>
-    </scroll-view><scroll-view scroll-y class="messages">
-      <view v-if="!messages.length">
-        试试问：如何开始学习 Java？
-      </view><view v-for="(message, index) in messages" :key="index" class="message">
-        <text>{{ message.role === 'user' ? '我' : '学习助手' }}</text><view>{{ message.content }}</view><button
-          v-if="message.role === 'assistant' && capabilities.audioEnabled"
-          :disabled="audioBusy"
-          @click="speak(message.content)"
+      <view v-if="!capabilities.chatEnabled" class="hint text-24rpx">
+        学习助手暂未启用，会话记录仍可查看。
+      </view>
+      <button :disabled="busy" @click="create">
+        新会话
+      </button>
+      <scroll-view scroll-x class="my-24rpx whitespace-nowrap">
+        <view
+          v-for="session in history"
+          :key="session.id"
+          class="session mr-12rpx inline-block rounded-12rpx p-12rpx"
         >
-          朗读
-        </button>
-        <view v-for="(source, sourceIndex) in message.references" :key="sourceIndex" class="hint">
-          [{{ sourceIndex + 1 }}] {{ source.title }}{{ source.source ? ` · ${source.source}` : '' }}
+          <text @click="select(session.id)">{{ session.title }}</text>
+          <text @click="rename(session.id)"> 改名 </text>
+          <text @click="remove(session.id)"> × </text>
         </view>
-        <view v-if="message.id && !busy" class="feedback">
-          <button size="mini" @click="feedback(message, 'up')">
-            {{ message.feedback === 'up' ? '已赞' : '有用' }}
-          </button>
-          <button size="mini" @click="feedback(message, 'down')">
-            {{ message.feedback === 'down' ? '已标记' : '无用' }}
-          </button>
-          <button size="mini" @click="feedback(message, 'report')">
-            {{ message.feedback === 'report' ? '已举报' : '举报' }}
-          </button>
-          <button v-if="index === messages.length - 1" size="mini" @click="send(message.id)">
-            重新生成
-          </button>
+      </scroll-view>
+      <scroll-view scroll-y class="messages h-50vh">
+        <view v-if="!messages.length">
+          试试问：如何开始学习 Java？
         </view>
-      </view><view v-if="busy && !messages[messages.length - 1]?.content">
-        正在思考，请稍候…
-      </view>
-    </scroll-view><button v-for="course in courses" :key="course.id" @click="openCourse(course.id)">
-      {{ course.name }}
-    </button><text v-if="error">{{ error }}</text><textarea
-      v-model="question"
-      :maxlength="4000"
-      :disabled="busy"
-      placeholder="输入学习问题"
-    /><button v-if="busy" @click="stop">
-      停止生成
-    </button><button
-      v-else
-      :disabled="!question.trim() || !capabilities.chatEnabled || audioBusy || recording"
-      @click="send()"
-    >
-      发送
-    </button>
-    <!-- #ifdef MP-WEIXIN -->
-    <button :disabled="!capabilities.audioEnabled || busy || audioBusy" @click="toggleRecording">
-      {{ recording ? '结束录音' : audioBusy ? '正在处理语音…' : '语音输入' }}
-    </button>
-    <!-- #endif -->
-    <text v-if="!capabilities.audioEnabled" class="hint">语音功能暂未启用。</text><text class="hint">回答仅供学习参考。</text>
+        <view
+          v-for="(message, index) in messages"
+          :key="index"
+          class="message my-20rpx whitespace-pre-wrap rounded-16rpx p-20rpx"
+        >
+          <text class="font-600">{{ message.role === 'user' ? '我' : '学习助手' }}</text>
+          <view>{{ message.content }}</view>
+          <button
+            v-if="message.role === 'assistant' && capabilities.audioEnabled"
+            :disabled="audioBusy"
+            @click="speak(message.content)"
+          >
+            朗读
+          </button>
+          <view
+            v-for="(source, sourceIndex) in message.references"
+            :key="sourceIndex"
+            class="hint text-24rpx"
+          >
+            [{{ sourceIndex + 1 }}] {{ source.title }}{{ source.source ? ` · ${source.source}` : '' }}
+          </view>
+          <view v-if="message.id && !busy" class="feedback">
+            <button size="mini" @click="feedback(message, 'up')">
+              {{ message.feedback === 'up' ? '已赞' : '有用' }}
+            </button>
+            <button size="mini" @click="feedback(message, 'down')">
+              {{ message.feedback === 'down' ? '已标记' : '无用' }}
+            </button>
+            <button size="mini" @click="feedback(message, 'report')">
+              {{ message.feedback === 'report' ? '已举报' : '举报' }}
+            </button>
+            <button v-if="index === messages.length - 1" size="mini" @click="send(message.id)">
+              重新生成
+            </button>
+          </view>
+        </view>
+        <view v-if="busy && !messages[messages.length - 1]?.content">
+          正在思考，请稍候…
+        </view>
+      </scroll-view>
+      <button v-for="course in courses" :key="course.id" @click="openCourse(course.id)">
+        {{ course.name }}
+      </button>
+      <text v-if="error">{{ error }}</text>
+      <textarea
+        v-model="question"
+        class="assistant-input my-20rpx w-auto rounded-12rpx p-20rpx"
+        :maxlength="4000"
+        :disabled="busy"
+        placeholder="输入学习问题"
+      />
+      <button v-if="busy" @click="stop">
+        停止生成
+      </button>
+      <button v-else :disabled="!canSend" @click="send()">
+        发送
+      </button>
+      <!-- #ifdef MP-WEIXIN -->
+      <button :disabled="!canRecord" @click="toggleRecording">
+        {{ recording ? '结束录音' : audioBusy ? '正在处理语音…' : '语音输入' }}
+      </button>
+      <!-- #endif -->
+      <text v-if="!capabilities.audioEnabled && !isLocalH5Preview" class="hint text-24rpx">
+        语音功能暂未启用。
+      </text>
+      <text class="hint text-24rpx">回答仅供学习参考。</text>
+    </template>
   </view>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .assistant {
-  padding: 100rpx 28rpx 32rpx;
   color: #26354a;
 }
-.title {
-  font-size: 38rpx;
-  font-weight: 600;
-  margin-bottom: 24rpx;
-}
-.history {
-  white-space: nowrap;
-  margin: 24rpx 0;
-}
+
 .session {
-  display: inline-block;
-  padding: 12rpx;
   background: #edf4ff;
-  border-radius: 12rpx;
-  margin-right: 12rpx;
 }
-.messages {
-  height: 50vh;
-}
+
 .message {
-  margin: 20rpx 0;
-  padding: 20rpx;
   background: #f1f5fa;
-  border-radius: 16rpx;
-  white-space: pre-wrap;
   line-height: 1.8;
 }
-.message > text {
-  font-weight: 600;
-}
-textarea {
+
+.assistant-input {
   border: 1px solid #cbd5e1;
-  border-radius: 12rpx;
-  padding: 20rpx;
-  width: auto;
-  margin: 20rpx 0;
 }
+
 .hint {
-  font-size: 24rpx;
   color: #64748b;
 }
 </style>

@@ -3,7 +3,7 @@
  * 自绘导航栏（企业级）。
  *
  * <h3>为什么必须自绘</h3>
- * <p>`src/pages.config.ts` 里 `globalStyle.navigationStyle: 'custom'` 已经把原生导航栏关掉了 ——
+ * <p>`pages.config.ts` 里 `globalStyle.navigationStyle: 'custom'` 已经把原生导航栏关掉了 ——
  * 原生栏无法做：渐变背景、搜索框直接嵌在栏里、滚动时标题淡入、以及品牌化的返回按钮。
  * 但代价是**状态栏高度要自己处理**，这正是自绘导航栏最容易出错的地方（见下）。
  *
@@ -23,7 +23,7 @@
  * <h3>用法</h3>
  * ```vue
  * <NavBar title="全部课程" />
- * <NavBar title="搜索" :show-back="true" @back="onBack" />
+ * <NavBar title="搜索" />
  * <NavBar :transparent="scrollTop < 40" title="首页" />   <!-- 滚动渐显 -->
  * ```
  */
@@ -41,6 +41,8 @@ withDefaults(
     title?: string
     /** 是否显示返回按钮（默认显示；首页不显示） */
     showBack?: boolean
+    /** 直接打开当前页面时，返回按钮的目标 */
+    backFallback?: string
     /**
      * 透明模式：背景透明、标题不显示，用于"滚动到一定距离才渐显"的页面。
      * 首页顶部通常有轮播/Banner，透明导航栏观感更好。
@@ -54,16 +56,12 @@ withDefaults(
   {
     title: '',
     showBack: true,
+    backFallback: '/pages/index',
     transparent: false,
     background: '',
     color: '',
   },
 )
-
-const emit = defineEmits<{
-  /** 点击返回按钮（默认行为是 navigateBack，页面可覆盖） */
-  (e: 'back'): void
-}>()
 
 /**
  * 导航栏内容区高度（px），与 `base.scss` 的 `--navbar-height` 保持一致。
@@ -104,14 +102,13 @@ const contentHeight = `${NAVBAR_CONTENT_HEIGHT}px`
 const SIDE_RESERVE = 96
 
 /** 点击返回：有上一页就返回，没有（比如从分享进入）就回首页 */
-function handleBack(): void {
-  emit('back')
+function handleBack(fallback: string): void {
   const pages = getCurrentPages()
   if (pages.length > 1) {
     uni.navigateBack()
   }
   else {
-    uni.reLaunch({ url: '/pages/index' })
+    uni.reLaunch({ url: fallback })
   }
 }
 
@@ -148,10 +145,16 @@ const NAVBAR_PLACEHOLDER_ID = 'navbar-placeholder'
     <view class="navbar__body" :style="{ height: contentHeight }">
       <!-- 左侧：返回按钮 -->
       <view class="navbar__left" :style="{ width: `${SIDE_RESERVE}px` }">
-        <view v-if="showBack" class="navbar__back" hover-class="navbar__back--active" @click="handleBack">
+        <button
+          v-if="showBack"
+          class="navbar__back"
+          hover-class="navbar__back--active"
+          aria-label="返回"
+          @click="handleBack(backFallback)"
+        >
           <!-- 用 CSS 画箭头，不引图标字体：小程序里字体图标要么额外打包、要么首屏闪空 -->
           <view class="navbar__arrow" />
-        </view>
+        </button>
       </view>
 
       <!--
@@ -249,14 +252,23 @@ const NAVBAR_PLACEHOLDER_ID = 'navbar-placeholder'
   padding-right: 12rpx;
 }
 
-/* 返回按钮：点击热区 44x44，视觉箭头只有 20rpx，避免"点不到" */
+/* 返回按钮与导航栏等高，便于手指点击。 */
 .navbar__back {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 88rpx;
-  height: 88rpx;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  background-color: transparent;
+  border: 0;
   border-radius: 50%;
+  cursor: pointer;
+
+  &::after {
+    border: 0;
+  }
 
   &--active {
     background-color: var(--color-surface-2);

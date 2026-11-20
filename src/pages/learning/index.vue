@@ -22,10 +22,13 @@ import type { LearningItem, LearningOverview } from '@/api/learning'
  * 现在改成"第一页 + 按需加载下一页"，并且把"已加载 N / 共 M 条"明确写在列表尾部 ——
  * 数字可以少，但不能让用户以为那就是全部。
  */
+import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { computed, reactive, ref } from 'vue'
-import { coverColor } from '@/api/course'
 import { fetchMyLearning } from '@/api/learning'
+import CourseCover from '@/components/CourseCover.vue'
+import SignInRequired from '@/components/SignInRequired.vue'
 import SkeletonCourseCard from '@/components/SkeletonCourseCard.vue'
+import { useUserStore } from '@/stores/user'
 import { DATE_FORMAT, formatTime, fromNow } from '@/utils/datetime'
 
 const TABS = [
@@ -35,7 +38,10 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]['key']
 
+definePage({ style: { enablePullDownRefresh: true } })
+
 const activeTab = ref<TabKey>('learning')
+const userStore = useUserStore()
 
 /**
  * 两个页签的数据。
@@ -48,6 +54,7 @@ const overview = reactive<LearningOverview>({ learning: [], finished: [] })
 
 /** 加载中：用来区分"还没拉到"与"真的没有课程"，否则会先闪一下空态 */
 const loading = ref(true)
+const loadFailed = ref(false)
 
 /** 已经加载到第几页（「加载更多」基于它 +1） */
 const loadedPage = ref(1)
@@ -69,12 +76,11 @@ const list = computed<LearningItem[]>(() => overview[activeTab.value])
 /**
  * 拉我的课程（第一页）。
  *
- * <p>⚠️ 这个接口**必须登录**（后端挂了 `authGuard`）。未登录进来会拿到 401，
- * 请求层统一处理成"清 token + 跳登录页"，所以这里 catch 住即可，
- * 不要再自己弹一次提示（会变成两个 toast 叠在一起）。
+ * 登录后请求。失败时保留已显示的数据，并给出重试入口。
  */
 async function load(): Promise<void> {
   loading.value = true
+  loadFailed.value = false
   try {
     const page = await fetchMyLearning(1)
     overview.learning = page.learning
@@ -84,7 +90,7 @@ async function load(): Promise<void> {
     hasMore.value = page.hasMore
   }
   catch {
-    // 保持空列表，让页面落到空态；原因已由请求层提示
+    loadFailed.value = true
   }
   finally {
     loading.value = false
@@ -124,7 +130,16 @@ async function loadMore(): Promise<void> {
   }
 }
 
-void load()
+onShow(() => {
+  if (userStore.canViewAccount)
+    void load()
+})
+
+onPullDownRefresh(async () => {
+  if (userStore.canViewAccount)
+    await load()
+  uni.stopPullDownRefresh()
+})
 
 /**
  * 有效期文案。
@@ -143,18 +158,13 @@ function expireText(item: LearningItem): string {
   return `有效期至 ${formatTime(item.expireTime, DATE_FORMAT.date)}`
 }
 
-function goCourse(id: string): void {
-  uni.navigateTo({ url: `/pages/course/detail?id=${id}` })
-}
-
-function goBack(): void {
-  const pages = getCurrentPages()
-  if (pages.length > 1) {
-    uni.navigateBack()
-  }
-  else {
-    uni.reLaunch({ url: '/pages/index' })
-  }
+function goCourse(item: LearningItem): void {
+  const id = encodeURIComponent(item.courseId)
+  const section = item.latestSectionId ? `&sectionId=${encodeURIComponent(item.latestSectionId)}` : ''
+  const url = item.expired
+    ? `/pages/course/detail?id=${id}`
+    : `/pages/learning/study?courseId=${id}${section}`
+  uni.navigateTo({ url })
 }
 
 /** 去首页找课 —— 空态要给出口，不能只显示"暂无" */
@@ -165,81 +175,95 @@ function goFindCourse(): void {
 
 <template>
   <view class="page">
-    <NavBar title="我的学习" :show-back="true" @back="goBack" />
+    <NavBar title="我的学习" />
 
-    <!-- 页签 -->
-    <view class="tabs">
-      <view
-        v-for="t in TABS"
-        :key="t.key"
-        class="tab"
-        :class="{ 'tab--active': activeTab === t.key }"
-        @click="activeTab = t.key"
-      >
-        <text class="tab__label">{{ t.label }}</text>
-        <text class="tab__count">{{ overview[t.key].length }}</text>
-        <view v-if="activeTab === t.key" class="tab__bar" />
+    <SignInRequired v-if="!userStore.canViewAccount" message="登录后可以查看课程和学习进度。" />
+    <template v-else>
+      <!-- 页签 -->
+      <view class="tabs">
+        <view
+          v-for="t in TABS"
+          :key="t.key"
+          class="tab"
+          :class="{ 'tab--active': activeTab === t.key }"
+          @click="activeTab = t.key"
+        >
+          <text class="tab__label">{{ t.label }}</text>
+          <text class="tab__count">{{ overview[t.key].length }}</text>
+          <view v-if="activeTab === t.key" class="tab__bar" />
+        </view>
       </view>
-    </view>
 
-    <!-- 列表 -->
-    <view v-if="list.length" class="list">
-      <view
-        v-for="item in list"
-        :key="item.courseId"
-        class="item card"
-        hover-class="item--active"
-        @click="goCourse(item.courseId)"
-      >
-        <view class="item__cover" :style="{ backgroundColor: coverColor(item.courseId) }" />
-        <view class="item__body">
-          <text class="item__name">{{ item.courseName }}</text>
-          <text class="item__sub">{{ expireText(item) }}</text>
+      <!-- 列表 -->
+      <view v-if="list.length" class="list">
+        <view
+          v-for="item in list"
+          :key="item.courseId"
+          class="item card"
+          hover-class="item--active"
+          @click="goCourse(item)"
+        >
+          <view class="item__cover overflow-hidden">
+            <CourseCover :course-id="item.courseId" :src="item.coverUrl" />
+          </view>
+          <view class="item__body">
+            <text class="item__name">{{ item.courseName }}</text>
+            <text class="item__sub">{{ expireText(item) }}</text>
 
-          <!-- 进度条：已学完的不显示"还剩多少"，只显示已完成 -->
-          <view class="progress">
-            <view class="progress__track">
-              <view class="progress__fill" :style="{ width: `${item.progressPercent}%` }" />
+            <!-- 进度条：已学完的不显示"还剩多少"，只显示已完成 -->
+            <view class="progress">
+              <view class="progress__track">
+                <view class="progress__fill" :style="{ width: `${item.progressPercent}%` }" />
+              </view>
+              <text class="progress__text">
+                {{ item.learnedSections }}/{{ item.totalSections }} 节 ·
+                {{ item.latestLearnTime ? fromNow(item.latestLearnTime) : '未开始' }}
+              </text>
             </view>
-            <text class="progress__text">
-              {{ item.learnedSections }}/{{ item.totalSections }} 节 ·
-              {{ item.latestLearnTime ? fromNow(item.latestLearnTime) : '未开始' }}
+            <text class="mt-10rpx block text-24rpx font-semibold text-main">
+              {{ item.expired ? '查看课程' : activeTab === 'finished' ? '复习课程' : '继续学习' }}
             </text>
           </view>
         </view>
       </view>
-    </view>
 
-    <!-- 首次加载：用课程卡片骨架，不把空列表和加载中混成同一个大空白。 -->
-    <view v-else-if="loading" class="list">
-      <SkeletonCourseCard v-for="row in 4" :key="row" />
-    </view>
-
-    <!-- 空态 -->
-    <view v-else class="empty">
-      <view class="empty__icon" />
-      <text class="empty__title">
-        {{ activeTab === 'learning' ? '还没有在学的课程' : '还没有学完的课程' }}
-      </text>
-      <text class="empty__desc">挑一门开始吧，学完会自动记在这里</text>
-      <view class="empty__btn" hover-class="empty__btn--active" @click="goFindCourse">
-        去找课程
+      <!-- 首次加载：用课程卡片骨架，不把空列表和加载中混成同一个大空白。 -->
+      <view v-else-if="loading" class="list">
+        <SkeletonCourseCard v-for="row in 4" :key="row" />
       </view>
-    </view>
+      <view v-else-if="loadFailed" class="empty">
+        <text class="empty__title">学习记录加载失败</text>
+        <view class="empty__btn" @click="load">
+          重试
+        </view>
+      </view>
 
-    <!--
+      <!-- 空态 -->
+      <view v-else class="empty">
+        <view class="empty__icon" />
+        <text class="empty__title">
+          {{ activeTab === 'learning' ? '还没有在学的课程' : '还没有学完的课程' }}
+        </text>
+        <text class="empty__desc">挑一门开始吧，学完会自动记在这里</text>
+        <view class="empty__btn" hover-class="empty__btn--active" @click="goFindCourse">
+          去找课程
+        </view>
+      </view>
+
+      <!--
       列表尾部：还有没拉回来的记录时**明确说出来**并给出出口。
       ⚠️ 判断只看 `hasMore`（不看当前页签有没有内容）：在"已学完"为空、
       而"在学"超过一页时，用户同样需要看到"还有更多"这件事。
     -->
-    <view v-if="!loading && hasMore" class="more">
-      <text class="more__hint">已加载 {{ loadedCount }} / {{ total }} 条学习记录</text>
-      <view class="more__btn" hover-class="more__btn--active" @click="loadMore">
-        {{ loadingMore ? '加载中…' : '加载更多' }}
+      <view v-if="!loading && hasMore" class="more">
+        <text class="more__hint">已加载 {{ loadedCount }} / {{ total }} 条学习记录</text>
+        <view class="more__btn" hover-class="more__btn--active" @click="loadMore">
+          {{ loadingMore ? '加载中…' : '加载更多' }}
+        </view>
       </view>
-    </view>
 
-    <view class="safe-bottom" />
+      <view class="safe-bottom" />
+    </template>
   </view>
 </template>
 

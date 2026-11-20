@@ -7,6 +7,13 @@ export {}
 
 declare module 'vue' {
   export interface GlobalComponents {
+    CourseCover: typeof import('./src/components/CourseCover.vue')['default']
+    CourseTile: typeof import('./src/components/CourseTile.vue')['default']
     NavBar: typeof import('./src/components/NavBar.vue')['default']
+    OrderCourseRow: typeof import('./src/components/OrderCourseRow.vue')['default']
+    SignInRequired: typeof import('./src/components/SignInRequired.vue')['default']
+    SkeletonCourseCard: typeof import('./src/components/SkeletonCourseCard.vue')['default']
+    SkeletonCourseDetail: typeof import('./src/components/SkeletonCourseDetail.vue')['default']
+    UIcon: typeof import('uview-pro/components/u-icon/u-icon.vue')['default']
   }
 }
