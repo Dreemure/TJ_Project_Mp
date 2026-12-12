@@ -53,6 +53,8 @@ page {
     sans-serif;
 }
 
+*,*::before,*::after { box-sizing: border-box; }
+
 view,
 text,
 image,
@@ -70,16 +72,33 @@ image {
   max-width: 100%;
 }
 
-/* 去掉小程序 button 的默认边框与背景，避免自绘按钮时到处写 !important */
-button {
+/* 去掉小程序 / H5 button 的默认边框与背景，避免自绘按钮时到处写 !important */
+button,
+uni-button {
   padding: 0;
   margin: 0;
+  border: 0;
   background-color: transparent;
   font-size: inherit;
+  line-height: inherit;
 
   &::after {
     border: none;
   }
+}
+
+/*
+ * H5 的 uni-h5 内置样式在运行时装到 <head> 末尾，晚于本文件；
+ * 同优先级下会被它覆盖，所以用 html 提高一级选择器优先级再清一次。
+ */
+html uni-button,
+html uni-button::after {
+  border: 0;
+  background-color: transparent;
+  padding: 0;
+  margin: 0;
+  font-size: inherit;
+  color: inherit;
 }
 
 /* ============================================================

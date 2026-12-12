@@ -161,7 +161,7 @@ onPullDownRefresh(async () => {
         <TjIcon name="arrow-right" :size="14" color="var(--color-text-4)" />
       </button>
 
-      <view class="grid grid-cols-[168rpx_minmax(0,1fr)] items-start gap-18rpx">
+      <view class="grid grid-cols-[216rpx_minmax(0,1fr)] items-start gap-18rpx">
         <!-- 左侧一级分类：浅灰底 + 选中项白底、主色左条 -->
         <view class="rail">
           <button
@@ -209,7 +209,7 @@ onPullDownRefresh(async () => {
                 <button
                   v-for="group in groups"
                   :key="group.id"
-                  class="min-h-56rpx shrink-0 rounded-28rpx px-18rpx t-24"
+                  class="flex items-center justify-center min-h-56rpx shrink-0 rounded-28rpx px-18rpx t-24"
                   :class="activeGroup?.id === group.id ? 'bg-main-soft text-main t-bold' : 'bg-surface-2 text-ink-2'"
                   @click="selectFilter(group.id)"
                 >
@@ -222,7 +222,7 @@ onPullDownRefresh(async () => {
               <button
                 v-for="leaf in leaves"
                 :key="leaf.id"
-                class="min-h-52rpx rounded-26rpx px-16rpx leading-tight t-22"
+                class="flex items-center justify-center min-h-52rpx rounded-26rpx px-16rpx leading-tight t-22"
                 :class="filterId === leaf.id ? 'bg-main-soft text-main t-bold' : 'bg-surface-2 text-ink-2'"
                 @click="selectFilter(leaf.id)"
               >
@@ -307,11 +307,11 @@ onPullDownRefresh(async () => {
 .rail__item {
   display: flex;
   align-items: center;
-  gap: 6rpx;
+  gap: 4rpx;
   width: 100%;
   min-height: 84rpx;
   margin: 0;
-  padding: 14rpx 8rpx;
+  padding: 14rpx 10rpx;
   border: 0;
   border-left: 6rpx solid transparent;
   border-radius: var(--radius-sm);

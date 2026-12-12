@@ -158,7 +158,7 @@ definePage({ style: { enablePullDownRefresh: true } })
           <button
             v-for="item in sections"
             :key="item.key"
-            class="h-60rpx rounded-32rpx px-22rpx t-24"
+            class="flex items-center justify-center h-60rpx rounded-32rpx px-22rpx t-24"
             :class="activeSection === item.key ? 'bg-main-soft text-main t-bold' : 'bg-surface-2 text-ink-2'"
             @click="activeSection = item.key"
           >
@@ -268,16 +268,18 @@ definePage({ style: { enablePullDownRefresh: true } })
   align-items: center;
   gap: 4rpx;
   height: 56rpx;
-  padding: 0 4rpx 0 12rpx;
+  padding: 0 14rpx 0 18rpx;
   color: var(--color-text-3);
   font-size: 24rpx;
+  background: var(--color-surface-2);
+  border-radius: 28rpx;
 }
 
 .surface-tile {
   overflow: hidden;
   background: var(--color-surface);
-  border: 1rpx solid var(--color-border);
   border-radius: var(--radius);
+  box-shadow: 0 10rpx 30rpx rgba(25, 35, 43, 0.06);
 }
 
 .state-box {
