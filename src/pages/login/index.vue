@@ -118,6 +118,11 @@ function afterLogin(result: LoginResult): void {
 /** 统一的失败处理：把可读原因提示出来（后端的 msg 就是给用户看的） */
 function handleError(e: unknown): void {
   const message = e instanceof Error ? e.message : '登录失败，请重试'
+  // 验证码是一次性消费的：填错时自动换一张并清空输入，避免用户对着已作废的图反复重试
+  if (message.includes('图形验证码')) {
+    captchaInput.value = ''
+    void refreshCaptcha()
+  }
   uni.showToast({ title: message, icon: 'none', duration: 2500 })
 }
 
