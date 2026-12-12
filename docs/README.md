@@ -26,5 +26,5 @@ TJ_Project_Mp       小程序 ───────────┴──> TJ_Pro
 | 文档 | 位置 | 与本项目的关系 |
 |:--|:--|:--|
 | 请求签名协议（DPoP） | `TJ_Project_Api/docs/request-signing.md` | **小程序不用**，但协议里 §7 专门解释了为什么 —— 与本文档互补 |
-| 安全审计与 mTLS 实测 | `TJ_Project_Api/docs/security-audit.md` | §3.1 是"小程序为何无 mTLS"的完整论证与引用来源 |
+| 安全基线审计 | `TJ_Project_Api/docs/security-audit.md` | 第 2 节说明小程序的客户端证书限制 |
 | 四端开发指南 | `.dsh/skills/tjxt-four-ends/SKILL.md` | 跨端约定与环境陷阱（含小程序特有的三层样式、导航栏等） |
