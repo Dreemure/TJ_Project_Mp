@@ -33,6 +33,7 @@
     "@dcloudio/uni-mp-weixin": "3.0.0-5000720260410001",
     "@dcloudio/uni-mp-xhs": "3.0.0-5000720260410001",
     "@dcloudio/uni-quickapp-webview": "3.0.0-5000720260410001",
+    "@dcloudio/uni-ui": "^1.5.12",
     "@uni-helper/uni-network": "^0.23.1",
     "@vueuse/core": "9.13.0",
     "dayjs": "^1.11.23",

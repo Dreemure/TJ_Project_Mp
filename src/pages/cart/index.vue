@@ -6,6 +6,9 @@ import { formatPrice } from '@/api/course'
 import { openCheckout } from '@/api/order'
 import CourseCover from '@/components/CourseCover.vue'
 import SignInRequired from '@/components/SignInRequired.vue'
+import TjEmpty from '@/components/TjEmpty.vue'
+import TjIcon from '@/components/TjIcon.vue'
+import TjSkeleton from '@/components/TjSkeleton.vue'
 import { useCartStore } from '@/stores/cart'
 import { useUserStore } from '@/stores/user'
 
@@ -88,52 +91,59 @@ function removeSelected(): void {
 
     <SignInRequired v-if="!user.canViewAccount" message="登录后可查看购物车，并继续购买课程" />
 
-    <view v-else class="cart-content mx-auto max-w-36rem px-24rpx pt-28rpx">
-      <view class="mb-24rpx flex items-end justify-between gap-16rpx px-4rpx">
-        <view>
-          <view class="text-40rpx font-700 leading-tight text-ink">
+    <view v-else class="cart-content mx-auto max-w-36rem px-24rpx pt-24rpx">
+      <!-- 页头 -->
+      <view class="mb-22rpx flex items-center gap-16rpx px-2rpx">
+        <view class="h-68rpx w-68rpx shrink-0 fx-ct rounded-20rpx bg-main-soft">
+          <TjIcon name="cart" :size="21" color="#b94735" />
+        </view>
+        <view class="min-w-0 flex-1">
+          <view class="text-38rpx font-700 leading-tight text-ink">
             购课清单
           </view>
-          <text v-if="!cart.loading && !cart.loadError" class="mt-8rpx block text-24rpx text-ink-2">
+          <text v-if="!cart.loading && !cart.loadError" class="mt-2rpx block text-24rpx text-ink-2">
             共 {{ cart.rows.length }} 门课程
           </text>
         </view>
-        <button class="shrink-0 rounded-full bg-surface px-22rpx py-9rpx text-24rpx font-600 text-main" @click="browseCourses">
+        <button
+          class="shrink-0 flex items-center gap-4rpx rounded-full bg-surface px-22rpx py-10rpx text-24rpx font-600 text-main"
+          @click="browseCourses"
+        >
           逛课程
+          <TjIcon name="right" :size="12" color="#b94735" />
         </button>
       </view>
 
-      <view v-if="cart.loadError" class="mb-20rpx flex items-center justify-between gap-18rpx rounded-20rpx bg-surface p-24rpx">
-        <text class="text-26rpx text-ink-2">{{ cart.loadError }}</text>
+      <!-- 加载失败 -->
+      <view v-if="cart.loadError" class="mb-20rpx flex items-center gap-14rpx rounded-20rpx bg-surface p-22rpx">
+        <TjIcon name="info" :size="18" color="#e19a30" />
+        <text class="min-w-0 flex-1 text-26rpx text-ink-2">{{ cart.loadError }}</text>
         <button class="shrink-0 text-24rpx font-600 text-main" @click="cart.refresh">
           重试
         </button>
       </view>
 
-      <view v-if="cart.loading && cart.rows.length === 0" class="rounded-24rpx bg-surface p-48rpx text-center text-ink-2">
-        正在加载购物车…
+      <!-- 加载中 -->
+      <view v-if="cart.loading && cart.rows.length === 0" class="flex flex-col gap-18rpx">
+        <TjSkeleton :rows="2" />
+        <TjSkeleton :rows="2" />
       </view>
 
-      <view
-        v-else-if="!cart.loadError && cart.rows.length === 0"
-        class="flex flex-col items-center rounded-24rpx bg-surface px-32rpx py-64rpx text-center"
-      >
-        <view class="mb-24rpx h-104rpx w-104rpx flex items-center justify-center rounded-28rpx bg-surface-2">
-          <image class="h-48rpx w-48rpx" src="/static/tabbar/cart-selected.png" aria-hidden="true" />
-        </view>
-        <text class="text-32rpx font-650 text-ink">购物车还是空的</text>
-        <text class="mt-8rpx text-24rpx text-ink-2">喜欢的课程可以先加入购物车</text>
-        <button class="mt-28rpx min-w-230rpx btn-main px-36rpx" @click="browseCourses">
-          去挑课
-        </button>
+      <!-- 空态 -->
+      <view v-else-if="!cart.loadError && cart.rows.length === 0" class="rounded-24rpx bg-surface">
+        <TjEmpty icon="cart" text="购物车还是空的" action-text="去逛逛" @action="browseCourses">
+          <text class="text-24rpx text-ink-2">喜欢的课程可以先加入购物车</text>
+        </TjEmpty>
       </view>
 
-      <view v-if="cart.available.length > 0" class="overflow-hidden rounded-24rpx bg-surface px-20rpx">
+      <!-- 可结算 -->
+      <view v-if="cart.available.length > 0" class="mt-20rpx overflow-hidden rounded-24rpx bg-surface px-20rpx">
         <view v-if="unavailable.length > 0 || cart.selected.length > 1" class="flex items-center justify-between px-6rpx pt-22rpx">
           <text class="text-26rpx font-650 text-ink">
             可结算
           </text>
-          <button v-if="cart.selected.length > 1" class="text-22rpx text-ink-2" @click="removeSelected">
+          <button v-if="cart.selected.length > 1" class="flex items-center gap-4rpx text-22rpx text-ink-2" @click="removeSelected">
+            <TjIcon name="trash" :size="12" color="#999999" />
             移出选中
           </button>
         </view>
@@ -148,12 +158,11 @@ function removeSelected(): void {
             :aria-label="`${cart.isSelected(item.courseId) ? '取消选择' : '选择'}${item.name}`"
             @click="cart.toggle(item.courseId)"
           >
-            <view
-              class="h-36rpx w-36rpx flex items-center justify-center border-2 border-solid rounded-full text-22rpx text-white"
-              :class="cart.isSelected(item.courseId) ? 'border-main bg-main' : 'border-ink-4'"
-            >
-              {{ cart.isSelected(item.courseId) ? '✓' : '' }}
-            </view>
+            <TjIcon
+              :name="cart.isSelected(item.courseId) ? 'checkbox-filled' : 'circle'"
+              :size="22"
+              :color="cart.isSelected(item.courseId) ? '#b94735' : '#c0c4cc'"
+            />
           </button>
           <view class="min-w-0 flex flex-1 items-center gap-18rpx" @click="viewCourse(item.courseId)">
             <view class="h-112rpx w-164rpx shrink-0 overflow-hidden rounded-14rpx">
@@ -161,7 +170,7 @@ function removeSelected(): void {
             </view>
             <view class="min-w-0 flex-1">
               <text class="block text-28rpx font-600 leading-snug text-ink t-ellipsis-2">{{ item.name }}</text>
-              <text class="mt-13rpx block text-28rpx font-700 text-danger">{{ formatPrice(item.price) }}</text>
+              <text class="mt-13rpx block text-28rpx font-700 text-main">{{ formatPrice(item.price) }}</text>
             </view>
           </view>
           <button class="shrink-0 px-6rpx py-14rpx text-22rpx text-ink-2" @click="confirmRemove([item.courseId])">
@@ -170,12 +179,17 @@ function removeSelected(): void {
         </view>
       </view>
 
+      <!-- 已失效 -->
       <view v-if="unavailable.length > 0" class="mt-20rpx overflow-hidden rounded-24rpx bg-surface px-20rpx pb-4rpx">
         <view class="flex items-center justify-between px-6rpx pt-22rpx">
           <text class="text-26rpx font-650 text-ink">
             已失效
           </text>
-          <button class="text-22rpx text-ink-2" @click="confirmRemove(unavailable.map(item => item.courseId))">
+          <button
+            class="flex items-center gap-4rpx text-22rpx text-ink-2"
+            @click="confirmRemove(unavailable.map(item => item.courseId))"
+          >
+            <TjIcon name="trash" :size="12" color="#999999" />
             清理失效课程
           </button>
         </view>
@@ -198,25 +212,28 @@ function removeSelected(): void {
       </view>
     </view>
 
+    <!-- 结算栏：贴合标签栏上方，安全区由标签栏让出 -->
     <view v-if="user.canViewAccount && cart.available.length > 0" class="cart-footer fixed inset-x-0 z-20 border-t border-solid border-border bg-surface">
-      <view class="mx-auto max-w-36rem flex items-center gap-18rpx px-24rpx py-16rpx">
-        <button class="flex shrink-0 items-center gap-8rpx text-24rpx text-ink" :aria-pressed="cart.allSelected" @click="cart.toggleAll">
-          <view
-            class="h-36rpx w-36rpx flex items-center justify-center border-2 border-solid rounded-full text-22rpx text-white"
-            :class="cart.allSelected ? 'border-main bg-main' : 'border-ink-4'"
-          >
-            {{ cart.allSelected ? '✓' : '' }}
-          </view>
+      <view class="mx-auto max-w-36rem flex items-center gap-18rpx px-24rpx py-14rpx">
+        <button class="flex shrink-0 items-center gap-10rpx text-24rpx text-ink" :aria-pressed="cart.allSelected" @click="cart.toggleAll">
+          <TjIcon
+            :name="cart.allSelected ? 'checkbox-filled' : 'circle'"
+            :size="22"
+            :color="cart.allSelected ? '#b94735' : '#c0c4cc'"
+          />
           全选
         </button>
-        <view class="min-w-0 flex-1 text-right">
-          <text class="block text-20rpx text-ink-2">
-            合计
-          </text>
-          <text class="block text-30rpx font-700 text-danger">{{ totalLabel }}</text>
+        <view class="min-w-0 flex flex-1 items-center justify-end gap-10rpx">
+          <TjIcon name="cart" :size="18" color="#b94735" />
+          <view class="text-right">
+            <text class="block text-20rpx text-ink-2">
+              合计
+            </text>
+            <text class="block text-32rpx font-700 text-main">{{ totalLabel }}</text>
+          </view>
         </view>
         <button
-          class="checkout-button min-w-170rpx shrink-0 btn-main px-22rpx text-26rpx"
+          class="checkout-button min-w-176rpx shrink-0 btn-main px-22rpx text-26rpx"
           :disabled="cart.selected.length === 0 || removing"
           @click="checkout"
         >
@@ -229,7 +246,7 @@ function removeSelected(): void {
 
 <style scoped lang="scss">
 .cart-content {
-  padding-bottom: calc(144rpx + env(safe-area-inset-bottom));
+  padding-bottom: calc(152rpx + env(safe-area-inset-bottom));
 }
 
 .cart-footer {

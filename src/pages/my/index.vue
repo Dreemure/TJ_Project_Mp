@@ -7,6 +7,8 @@ import { fetchAllMyLearning } from '@/api/learning'
 import { ORDER_STATUS } from '@/api/order'
 import { getCurrentUser } from '@/api/user'
 import CourseCover from '@/components/CourseCover.vue'
+import TjIcon from '@/components/TjIcon.vue'
+import TjSkeleton from '@/components/TjSkeleton.vue'
 import { isLocalH5Preview } from '@/preview/mode'
 import { useUserStore } from '@/stores/user'
 
@@ -24,16 +26,18 @@ const recentCourse = computed(() => [...activeCourses.value, ...finishedCourses.
   .sort((a, b) => (b.latestLearnTime ?? '').localeCompare(a.latestLearnTime ?? ''))[0])
 
 const orders = [
-  { label: '待支付', icon: 'clock', status: ORDER_STATUS.PENDING_PAY },
-  { label: '已支付', icon: 'coupon', status: ORDER_STATUS.PAID },
-  { label: '已报名', icon: 'checkmark-circle', status: ORDER_STATUS.ENROLLED },
-  { label: '已关闭', icon: 'close-circle', status: ORDER_STATUS.CLOSED },
+  { label: '待支付', icon: 'wallet', status: ORDER_STATUS.PENDING_PAY },
+  { label: '已支付', icon: 'checkbox', status: ORDER_STATUS.PAID },
+  { label: '已报名', icon: 'medal', status: ORDER_STATUS.ENROLLED },
+  { label: '已关闭', icon: 'close', status: ORDER_STATUS.CLOSED },
 ]
+// uni-icons 没有 clock/coupon/checkmark-circle/close-circle 同名字形，改用语义接近的 wallet/checkbox/medal/close
 const resources = [
   { label: '我的收藏', icon: 'star', url: '/pages/my/favorites' },
   { label: '学习助手', icon: 'chat', url: '/pages/assistant/index' },
-  { label: '个人资料', icon: 'setting', url: '/pages/my/profile' },
+  { label: '个人资料', icon: 'gear', url: '/pages/my/profile' },
 ]
+// 原图标 'setting' 改为 uni-icons 实际字形 'gear'
 
 async function refreshDashboard(): Promise<void> {
   const version = ++refreshVersion
@@ -122,11 +126,12 @@ onShow(refreshDashboard)
   <view class="page">
     <NavBar title="我的" :show-back="false" />
     <view class="mp-content fx-col gap-20rpx px-24rpx pb-52rpx pt-20rpx">
+      <!-- 用户卡：浅主色渐变，右侧入口进资料 -->
       <button
-        class="profile-card w-full flex items-center gap-20rpx rounded-28rpx px-26rpx py-30rpx text-left"
+        class="profile-card w-full flex items-center gap-22rpx rounded-28rpx px-26rpx py-28rpx text-left"
         @click="openAccountPage('/pages/my/profile')"
       >
-        <view class="h-96rpx w-96rpx shrink-0 fx-ct overflow-hidden rounded-full bg-main text-white">
+        <view class="profile-avatar h-100rpx w-100rpx shrink-0 fx-ct overflow-hidden rounded-full bg-surface">
           <image
             v-if="user.userInfo?.icon && !avatarFailed"
             class="h-full w-full"
@@ -134,51 +139,60 @@ onShow(refreshDashboard)
             mode="aspectFill"
             @error="avatarFailed = true"
           />
-          <text v-else class="t-36 t-bold">{{ user.canViewAccount ? name.slice(0, 1) : '学' }}</text>
+          <text v-else class="t-38 t-bold text-main">{{ user.canViewAccount ? name.slice(0, 1) : '学' }}</text>
         </view>
-        <view class="min-w-0 flex-1 fx-col gap-5rpx">
-          <text class="t-ellipsis text-34rpx font-700">{{ name }}</text>
+        <view class="min-w-0 flex-1 fx-col gap-6rpx">
+          <text class="t-ellipsis text-34rpx font-700 text-ink">{{ name }}</text>
           <text class="t-24 text-ink-2">
             {{ isLocalH5Preview ? 'H5 演示账号' : user.canViewAccount ? '查看个人资料' : '登录后同步课程与订单' }}
           </text>
         </view>
-        <u-icon name="arrow-right" size="28" />
+        <view class="h-60rpx w-60rpx shrink-0 fx-ct rounded-full bg-surface">
+          <TjIcon name="gear" :size="20" color="#b94735" />
+        </view>
       </button>
 
+      <!-- 订单状态 -->
       <view class="card-pad">
         <view class="fx-between">
           <text class="t-32 t-bold">我的订单</text>
-          <button class="min-h-56rpx px-8rpx t-24 text-main" @click="openOrders()">
+          <button class="fx-ct min-h-56rpx gap-2rpx pl-10rpx pr-2rpx t-24 text-main" @click="openOrders()">
             全部订单
+            <TjIcon name="right" :size="12" color="#b94735" />
           </button>
         </view>
-        <view class="mt-10rpx grid grid-cols-4">
+        <view class="mt-12rpx grid grid-cols-4 gap-6rpx">
           <button
             v-for="item in orders"
             :key="item.status"
-            class="min-h-110rpx fx-col items-center justify-center gap-8rpx rounded-18rpx t-24"
+            class="min-h-118rpx fx-col items-center justify-center gap-10rpx rounded-18rpx t-24"
             hover-class="bg-surface-2"
             @click="openOrders(item.status)"
           >
-            <view class="h-48rpx w-48rpx fx-ct rounded-16rpx bg-main-soft">
-              <u-icon :name="item.icon" size="30" color="#b94735" />
+            <view class="h-64rpx w-64rpx fx-ct rounded-full bg-main-soft">
+              <TjIcon :name="item.icon" :size="20" color="#b94735" />
             </view>
-            <text>{{ item.label }}</text>
+            <text class="text-ink-2">{{ item.label }}</text>
           </button>
         </view>
       </view>
 
+      <!-- 学习进度 -->
       <view class="card-pad">
         <view class="fx-between">
           <text class="t-32 t-bold">我的学习</text>
-          <button class="min-h-56rpx px-8rpx t-24 text-main" @click="openAccountPage('/pages/learning/index')">
+          <button
+            class="fx-ct min-h-56rpx gap-2rpx pl-10rpx pr-2rpx t-24 text-main"
+            @click="openAccountPage('/pages/learning/index')"
+          >
             我的课程
+            <TjIcon name="right" :size="12" color="#b94735" />
           </button>
         </view>
         <view v-if="user.canViewAccount && learningState === 'ready'" class="fx-col gap-16rpx pt-8rpx">
           <button
             v-if="recentCourse"
-            class="w-full flex items-center gap-16rpx rounded-18rpx bg-surface-2 p-14rpx text-left"
+            class="w-full flex items-center gap-16rpx rounded-20rpx bg-surface-2 p-14rpx text-left"
             @click="continueLearning"
           >
             <view class="h-98rpx w-136rpx shrink-0 overflow-hidden rounded-12rpx">
@@ -188,48 +202,68 @@ onShow(refreshDashboard)
               <text class="t-ellipsis t-26 t-bold">{{ recentCourse.courseName }}</text>
               <text class="t-22 text-ink-2">继续学习 · 已学 {{ recentCourse.progressPercent }}%</text>
             </view>
-            <u-icon name="arrow-right" size="26" />
+            <TjIcon name="right" :size="14" color="#a8adb5" />
           </button>
           <view class="flex gap-12rpx">
-            <view class="flex-1 rounded-16rpx bg-surface-2 p-16rpx">
-              <text class="t-30 t-bold">{{ activeCourses.length }}</text>
-              <text class="ml-10rpx t-24 text-ink-2">在学</text>
+            <view class="flex flex-1 items-center gap-14rpx rounded-20rpx bg-surface-2 p-16rpx">
+              <view class="h-56rpx w-56rpx shrink-0 fx-ct rounded-16rpx bg-surface">
+                <TjIcon name="list" :size="18" color="#b94735" />
+              </view>
+              <view class="fx-col">
+                <text class="t-30 t-bold leading-none">{{ activeCourses.length }}</text>
+                <text class="mt-4rpx t-22 text-ink-2">在学</text>
+              </view>
             </view>
-            <view class="flex-1 rounded-16rpx bg-surface-2 p-16rpx">
-              <text class="t-30 t-bold">{{ finishedCourses.length }}</text>
-              <text class="ml-10rpx t-24 text-ink-2">已学完</text>
+            <view class="flex flex-1 items-center gap-14rpx rounded-20rpx bg-surface-2 p-16rpx">
+              <view class="h-56rpx w-56rpx shrink-0 fx-ct rounded-16rpx bg-surface">
+                <TjIcon name="medal" :size="18" color="#b94735" />
+              </view>
+              <view class="fx-col">
+                <text class="t-30 t-bold leading-none">{{ finishedCourses.length }}</text>
+                <text class="mt-4rpx t-22 text-ink-2">已学完</text>
+              </view>
             </view>
           </view>
         </view>
-        <text v-else-if="!user.canViewAccount" class="block py-14rpx t-26 text-ink-2">登录后可以查看学习进度。</text>
-        <view v-else-if="learningState === 'error'" class="fx-between">
+        <view v-else-if="!user.canViewAccount" class="mt-12rpx flex items-center gap-10rpx py-6rpx">
+          <TjIcon name="locked" :size="15" color="#999999" />
+          <text class="t-26 text-ink-2">登录后可以查看学习进度。</text>
+        </view>
+        <view v-else-if="learningState === 'error'" class="mt-8rpx fx-between">
           <text class="t-26 text-ink-2">学习进度加载失败</text>
           <button class="min-h-56rpx px-8rpx t-26 text-main" @click="refreshDashboard">
             重试
           </button>
         </view>
-        <text v-else class="block py-14rpx t-26 text-ink-2">正在加载学习记录…</text>
+        <view v-else class="pt-10rpx">
+          <TjSkeleton :rows="2" />
+        </view>
       </view>
 
+      <!-- 功能列表 -->
       <view class="card px-24rpx">
         <button
           v-for="(item, index) in resources"
           :key="item.url"
-          class="min-h-88rpx w-full flex items-center gap-16rpx text-left t-28"
+          class="min-h-100rpx w-full flex items-center gap-16rpx text-left t-28"
           :class="{ 'border-t border-border': index > 0 }"
           hover-class="bg-surface-2"
           @click="openAccountPage(item.url)"
         >
-          <u-icon :name="item.icon" size="34" />
+          <view class="h-56rpx w-56rpx shrink-0 fx-ct rounded-16rpx bg-main-soft">
+            <TjIcon :name="item.icon" :size="18" color="#b94735" />
+          </view>
           <text class="flex-1">{{ item.label }}</text>
-          <u-icon name="arrow-right" size="26" />
+          <TjIcon name="right" :size="14" color="#a8adb5" />
         </button>
       </view>
 
+      <!-- 退出：描边按钮，不用重色块 -->
       <button
         v-if="user.isLoggedIn"
-        class="card min-h-78rpx w-full t-28 text-danger"
+        class="logout-btn w-full t-28"
         :disabled="loggingOut"
+        hover-class="bg-surface-2"
         @click="requestLogout"
       >
         {{ loggingOut ? '正在退出…' : '退出登录' }}
@@ -240,6 +274,25 @@ onShow(refreshDashboard)
 
 <style lang="scss" scoped>
 .profile-card {
-  background: linear-gradient(120deg, #ffede4 0%, #fff7ee 100%);
+  background: linear-gradient(135deg, var(--color-main-soft) 0%, var(--color-surface) 100%);
+}
+
+.profile-avatar {
+  box-shadow: 0 2rpx 10rpx rgb(185 71 53 / 8%);
+}
+
+.logout-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 84rpx;
+  border: 1rpx solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text-2);
+
+  &[disabled] {
+    opacity: 0.6;
+  }
 }
 </style>

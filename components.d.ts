@@ -14,6 +14,9 @@ declare module 'vue' {
     SignInRequired: typeof import('./src/components/SignInRequired.vue')['default']
     SkeletonCourseCard: typeof import('./src/components/SkeletonCourseCard.vue')['default']
     SkeletonCourseDetail: typeof import('./src/components/SkeletonCourseDetail.vue')['default']
+    TjEmpty: typeof import('./src/components/TjEmpty.vue')['default']
+    TjIcon: typeof import('./src/components/TjIcon.vue')['default']
+    TjSkeleton: typeof import('./src/components/TjSkeleton.vue')['default']
     UIcon: typeof import('uview-pro/components/u-icon/u-icon.vue')['default']
   }
 }
