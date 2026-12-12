@@ -29,6 +29,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import {
   extractPhoneCode,
+  getCaptcha,
   getWxCode,
   phoneLogin,
   wxLogin,
@@ -48,6 +49,11 @@ const pending = ref<'wx' | 'phone' | ''>('')
 /** 已勾选的用户协议；未勾选不允许登录 */
 const agreed = ref(false)
 
+/** 图形验证码（登录前必填） */
+const captcha = ref<{ captchaId: string, image: string } | null>(null)
+const captchaInput = ref('')
+const captchaLoading = ref(false)
+
 const canSubmit = computed(() => agreed.value && !loading.value)
 
 /** 进入登录页前若已有 token，直接回首页（避免重复登录） */
@@ -59,6 +65,33 @@ function requireAgree(): boolean {
     return true
   }
   uni.showToast({ title: '请先阅读并同意用户协议', icon: 'none' })
+  return false
+}
+
+/** 拉取/刷新图形验证码。 */
+async function refreshCaptcha(): Promise<void> {
+  if (captchaLoading.value) {
+    return
+  }
+  captchaLoading.value = true
+  try {
+    captcha.value = await getCaptcha()
+    captchaInput.value = ''
+  }
+  catch (e) {
+    uni.showToast({ title: e instanceof Error ? e.message : '验证码加载失败', icon: 'none' })
+  }
+  finally {
+    captchaLoading.value = false
+  }
+}
+
+/** 登录前校验已填验证码（格式层面，真正的校验在服务端）。 */
+function requireCaptcha(): boolean {
+  if (captcha.value && captchaInput.value.trim().length === 4) {
+    return true
+  }
+  uni.showToast({ title: '请先输入图形验证码', icon: 'none' })
   return false
 }
 
@@ -93,11 +126,18 @@ async function handleWxLogin(): Promise<void> {
   if (!requireAgree() || loading.value) {
     return
   }
+  if (!requireCaptcha()) {
+    return
+  }
   loading.value = true
   pending.value = 'wx'
   try {
     const code = await getWxCode()
-    afterLogin(await wxLogin({ code }))
+    afterLogin(await wxLogin({
+      code,
+      captchaId: captcha.value?.captchaId ?? '',
+      captchaCode: captchaInput.value,
+    }))
   }
   catch (e) {
     handleError(e)
@@ -121,13 +161,20 @@ async function handlePhoneLogin(event: PhoneAuthEvent): Promise<void> {
   if (loading.value) {
     return
   }
+  if (!requireCaptcha()) {
+    return
+  }
 
   loading.value = true
   pending.value = 'phone'
   try {
     // 用户拒绝授权时这里会抛，提示"需要授权手机号才能登录"
     const phoneCode = extractPhoneCode(event)
-    afterLogin(await phoneLogin({ code: phoneCode }))
+    afterLogin(await phoneLogin({
+      code: phoneCode,
+      captchaId: captcha.value?.captchaId ?? '',
+      captchaCode: captchaInput.value,
+    }))
   }
   catch (e) {
     handleError(e)
@@ -143,8 +190,13 @@ function goHome(): void {
 }
 
 onShow(() => {
-  if (isLocalH5Preview)
+  if (isLocalH5Preview) {
     goHome()
+    return
+  }
+  // #ifndef H5
+  void refreshCaptcha()
+  // #endif
 })
 </script>
 
@@ -191,6 +243,19 @@ onShow(() => {
       <!-- #ifndef H5 -->
       <!-- 登录按钮区 -->
       <view class="actions">
+        <!-- 图形验证码：登录前的人机校验，点击图片刷新 -->
+        <view class="captcha">
+          <image class="captcha__img" :src="captcha?.image || ''" mode="aspectFit" @click="refreshCaptcha" />
+          <input
+            v-model="captchaInput"
+            class="captcha__input"
+            type="number"
+            :maxlength="4"
+            placeholder="图形验证码"
+            placeholder-class="captcha__placeholder"
+          >
+          <text class="captcha__refresh" @click="refreshCaptcha">换一张</text>
+        </view>
         <!--
           微信一键登录：普通按钮 + @click。
           它拿不到手机号，但服务端能用 openid 定位/新建小程序账号
@@ -414,5 +479,37 @@ onShow(() => {
 .btn--primary {
   color: #fff;
   background-color: var(--color-main);
+}
+.captcha {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-bottom: 28rpx;
+}
+
+.captcha__img {
+  width: 240rpx;
+  height: 80rpx;
+  border-radius: 12rpx;
+  background: #f5f7fa;
+}
+
+.captcha__input {
+  flex: 1;
+  height: 80rpx;
+  line-height: 80rpx;
+  padding: 0 20rpx;
+  font-size: 28rpx;
+  background: #fff;
+  border-radius: 12rpx;
+}
+
+.captcha__placeholder {
+  color: var(--color-text-3);
+}
+
+.captcha__refresh {
+  font-size: 24rpx;
+  color: var(--color-text-3);
 }
 </style>

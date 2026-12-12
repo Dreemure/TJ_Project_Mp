@@ -27,7 +27,7 @@
  * </ol>
  */
 
-import { post } from '@/utils/request'
+import { get, post } from '@/utils/request'
 import { AUTH_API_PREFIX } from './prefix'
 
 /**
@@ -145,9 +145,26 @@ export function extractPhoneCode(event: PhoneAuthEvent): string {
 }
 
 /** 微信登录的入参 */
+/** 图形验证码（登录前人机校验，校验一次即失效）。 */
+export interface CaptchaResult {
+  captchaId: string
+  /** data:image/png;base64,...，可直接给 <image> 用 */
+  image: string
+  expiresIn: number
+}
+
+/** 拉取一张新的图形验证码。 */
+export function getCaptcha(): Promise<CaptchaResult> {
+  return get<CaptchaResult>(`${AUTH_API_PREFIX}/captcha`, undefined, { auth: false, toast: false })
+}
+
 export interface WxLoginPayload {
   /** `wx.login()` 返回的 code（一次性） */
   code: string
+  /** 图形验证码 id（`getCaptcha()` 返回） */
+  captchaId: string
+  /** 用户输入的 4 位验证码 */
+  captchaCode: string
   /** 可选昵称，BFF 在登录时更新。 */
   nickName?: string
   /** 可选头像地址，BFF 在登录时更新。 */
@@ -176,7 +193,11 @@ export function wxLogin(payload: WxLoginPayload): Promise<LoginResult> {
  *
  * 手机号登录按手机号创建或查找账号。若账号缺少 openid，小程序预下单会要求先用微信登录。
  */
-export function phoneLogin(payload: { code: string }): Promise<LoginResult> {
+export function phoneLogin(payload: {
+  code: string
+  captchaId: string
+  captchaCode: string
+}): Promise<LoginResult> {
   return post<LoginResult>(
     `${AUTH_API_PREFIX}/phone-login`,
     payload,
