@@ -99,7 +99,8 @@ function requireCaptcha(): boolean {
  * 保存访问令牌、刷新令牌和登录响应中的用户资料，再返回上一页或首页。
  */
 function afterLogin(result: LoginResult): void {
-  userStore.setTokens(result.token, result.refreshToken)
+  // 过期时间一起落盘：启动时可直接丢弃过期会话，不必先打一次 401。
+  userStore.setTokens(result.token, result.refreshToken, result.expiresIn, result.refreshExpiresIn)
   userStore.setUserInfo(toUserInfo(result.userInfo))
 
   uni.showToast({ title: '登录成功', icon: 'success' })

@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import type { CourseCard } from '@/api/course'
-import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app'
+import { onLoad, onPullDownRefresh, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { fetchBestCourses, fetchNewCourses } from '@/api/course'
 import CourseTile from '@/components/CourseTile.vue'
 import TjEmpty from '@/components/TjEmpty.vue'
 import TjIcon from '@/components/TjIcon.vue'
 import TjSkeleton from '@/components/TjSkeleton.vue'
+
+/** 分享标题只放品牌 + 栏目，不带用户信息（转发卡片会显示给任何人） */
+const SHARE_TITLE = '天机学堂 · 精选技术课程'
 
 const shortcuts = [
   { label: '课程分类', desc: '按方向找课', icon: 'technology', fallback: 'settings', url: '/pages/category/index', tab: true },
@@ -79,6 +82,10 @@ onPullDownRefresh(async () => {
     uni.stopPullDownRefresh()
   }
 })
+
+// 仅微信小程序生效；H5 没有右上角菜单，分享走浏览器自身能力。
+onShareAppMessage(() => ({ title: SHARE_TITLE, path: '/pages/index' }))
+onShareTimeline(() => ({ title: SHARE_TITLE }))
 
 definePage({ style: { enablePullDownRefresh: true } })
 </script>

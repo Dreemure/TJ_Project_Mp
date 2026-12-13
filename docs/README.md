@@ -7,6 +7,7 @@
 |:--|:--|:--|
 | [uni-helper-getting-started.md](uni-helper-getting-started.md) | **怎么把这套工程跑起来** —— 技术组成、三步启动、7 个坑（pnpm 供应链策略、`unh` 包装层、uni-network 依赖不提升、文件路由、uno.config、hash 路由、PS 5.1）、验证命令、排错速查 | **第一次跑这个项目必看**；构建报错时先来这里查 |
 | [miniprogram-security.md](miniprogram-security.md) | 小程序端的安全边界：**为什么 mTLS 用不了**（平台硬限制）、**为什么请求签名不做**（防护归零）、实际采用的四层手段、将来什么情况下该重新考虑 | 想理解"为什么小程序的安全方案和用户端不一样"时看 |
+| [local-storage.md](local-storage.md) | 本地存储约定：`getStorage` / `setStorage` / `removeStorage` + TTL 封装、会话与资料键、旧明文键清理、**为什么不做客户端加密**、H5 与微信端边界、剩余风险 | 改登录态、缓存、token 或排查"数据为什么没落盘"时看 |
 | [project-structure.md](project-structure.md) | 目录结构、各层职责、请求层设计、与后端（Elysia）的边界 | 要改代码前看 |
 
 ## 与其它三端的关系

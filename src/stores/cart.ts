@@ -5,13 +5,14 @@ import { computed, ref, watch } from 'vue'
 import { addCourseToCart, deleteCartItems, fetchCart } from '@/api/cart'
 import { isLocalH5Preview } from '@/preview/mode'
 import { useUserStore } from '@/stores/user'
+import { getStorage, setStorage } from '@/utils/storage'
 
 const PREVIEW_SCOPE = 'preview'
 const PREVIEW_CART_KEY = 'mp:cart:preview'
 const SELECTION_PREFIX = 'mp:cart:selection:'
 
 function readStoredArray<T>(key: string): T[] {
-  const value: unknown = uni.getStorageSync(key)
+  const value = getStorage<unknown>(key)
   return Array.isArray(value) ? value : []
 }
 
@@ -52,7 +53,7 @@ export const useCartStore = defineStore('cart', () => {
   function updateSelection(ids: string[]): void {
     selectedIds.value = ids
     if (selectionKey.value)
-      uni.setStorageSync(selectionKey.value, ids)
+      setStorage(selectionKey.value, ids)
   }
 
   function setRows(items: CartItem[]): void {
@@ -60,7 +61,7 @@ export const useCartStore = defineStore('cart', () => {
     const eligible = new Set(items.filter(item => !item.expired).map(item => item.courseId))
     updateSelection(selectedIds.value.filter(id => eligible.has(id)))
     if (scope.value === PREVIEW_SCOPE)
-      uni.setStorageSync(PREVIEW_CART_KEY, rows.value)
+      setStorage(PREVIEW_CART_KEY, rows.value)
   }
 
   async function refresh(): Promise<void> {

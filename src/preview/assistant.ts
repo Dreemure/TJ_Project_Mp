@@ -1,5 +1,6 @@
 import type { AiMessage, AiVote } from '@/api/aigc'
 import type { RequestOptions } from '@/utils/request'
+import { getStorage, setStorage } from '@/utils/storage'
 
 interface PreviewSession {
   id: string
@@ -17,7 +18,8 @@ export async function previewAssistantRequest(url: string, options: RequestOptio
   if (options.cancellation?.aborted)
     throw new Error('已停止生成')
 
-  const sessions: PreviewSession[] = uni.getStorageSync(SESSION_KEY) || []
+  const stored = getStorage<PreviewSession[]>(SESSION_KEY)
+  const sessions: PreviewSession[] = Array.isArray(stored) ? stored : []
   switch (url) {
     case '/api/aigc/capabilities':
       return { chatEnabled: true, audioEnabled: false }
@@ -26,7 +28,7 @@ export async function previewAssistantRequest(url: string, options: RequestOptio
     case '/api/aigc/session': {
       const session = { id: nextId(), title: '新会话', messages: [] }
       sessions.unshift(session)
-      uni.setStorageSync(SESSION_KEY, sessions)
+      setStorage(SESSION_KEY, sessions)
       return { id: session.id }
     }
     case '/api/aigc/answer': {
@@ -43,7 +45,7 @@ export async function previewAssistantRequest(url: string, options: RequestOptio
       else
         session.messages.push({ role: 'user', content: data.question })
       session.messages.push({ id: messageId, role: 'assistant', content })
-      uni.setStorageSync(SESSION_KEY, sessions)
+      setStorage(SESSION_KEY, sessions)
       return { content, tools: [], messageId }
     }
     case '/api/aigc/stop':
@@ -71,5 +73,5 @@ export async function previewAssistantRequest(url: string, options: RequestOptio
     const data = options.data as { title: string }
     session.title = data.title.trim()
   }
-  uni.setStorageSync(SESSION_KEY, sessions)
+  setStorage(SESSION_KEY, sessions)
 }

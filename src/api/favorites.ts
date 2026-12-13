@@ -2,6 +2,7 @@ import type { CourseCard } from './course'
 import type { PageResult } from './types'
 import { isLocalH5Preview } from '@/preview/mode'
 import { get, put } from '@/utils/request'
+import { getStorage, setStorage } from '@/utils/storage'
 
 export interface FavoriteCourse {
   courseId: string
@@ -14,8 +15,8 @@ const endpoint = '/api/favorites'
 const previewKey = 'tj.h5-preview.favorites'
 
 function readPreviewFavorites(): FavoriteCourse[] {
-  const value: unknown = uni.getStorageSync(previewKey)
-  return Array.isArray(value) ? value : []
+  const value = getStorage<unknown>(previewKey)
+  return Array.isArray(value) ? value as FavoriteCourse[] : []
 }
 
 export async function listFavorites(pageNo: number, pageSize = 10): Promise<PageResult<FavoriteCourse>> {
@@ -47,5 +48,5 @@ export async function setFavorite(course: Pick<CourseCard, 'id' | 'name' | 'cove
       savedAt: new Date().toISOString(),
     })
   }
-  uni.setStorageSync(previewKey, remaining)
+  setStorage(previewKey, remaining)
 }

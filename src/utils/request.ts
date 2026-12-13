@@ -235,7 +235,7 @@ async function doRefresh(): Promise<RefreshOutcome> {
      * 这时旧响应里的新令牌属于**上一条链**，写进去会把新登录态顶掉。
      */
     if (userStore.refreshToken === presented) {
-      userStore.setTokens(result.token, result.refreshToken)
+      userStore.setTokens(result.token, result.refreshToken, result.expiresIn, result.refreshExpiresIn)
       return 'ok'
     }
     return 'transient'
@@ -299,9 +299,14 @@ function send<T>(url: string, options: RequestOptions, replayed: boolean): Promi
   }
 
   if (auth) {
-    const { token } = useUserStore()
-    if (token) {
-      header.Authorization = token
+    const userStore = useUserStore()
+    // 客户端已知会话过期：直接清态跳登录，省掉一次注定 401 的往返。
+    // （Storage 信封也会在过期后读不到，这里覆盖"应用一直开着跨过过期点"的情况。）
+    if (userStore.isSessionExpired()) {
+      return Promise.reject(handleUnauthorized())
+    }
+    if (userStore.token) {
+      header.Authorization = userStore.token
     }
   }
 

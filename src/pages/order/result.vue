@@ -11,6 +11,16 @@ import { isLocalH5Preview } from '@/preview/mode'
 import { setPreviewOrderStatus } from '@/preview/orders'
 import { useUserStore } from '@/stores/user'
 
+/**
+ * TODO(订阅消息)：课程开课 / 订单状态提醒需要后端提供微信订阅消息模板 id。
+ *
+ * <p>`uni.requestSubscribeMessage({ tmplIds })` 必须由用户**点击**同步触发，
+ * 且模板 id 由微信公众平台申请、后端下发时引用；当前仓库没有模板 id，
+ * 所以这里不编造、也不在支付/报名成功后静默调用（静默调用会直接失败）。
+ * 拿到 id 后：在“支付成功 / 报名成功”区域加一个“订阅提醒”按钮，由用户点击授权，
+ * 模板 id 与业务场景的映射放到 `config/`，不要散落在页面里。
+ */
+
 const user = useUserStore()
 const id = ref('')
 const order = ref<OrderView>()

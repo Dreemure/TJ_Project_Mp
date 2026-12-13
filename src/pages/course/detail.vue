@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CatalogueNode, CourseDetail } from '@/api/course'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { fetchCourseDetail, formatDuration, formatPrice } from '@/api/course'
 import { isFavorite, setFavorite } from '@/api/favorites'
@@ -12,6 +12,8 @@ import { isLocalH5Preview } from '@/preview/mode'
 import { useCartStore } from '@/stores/cart'
 import { useUserStore } from '@/stores/user'
 import { ApiError } from '@/utils/request'
+
+const SHARE_FALLBACK_TITLE = '天机学堂 · 精选技术课程'
 
 const user = useUserStore()
 const cart = useCartStore()
@@ -172,6 +174,20 @@ onLoad((options) => {
   id.value = options?.id ?? ''
 })
 onShow(load)
+
+// 仅微信小程序生效；分享标题用课程名，未加载完时回落到品牌标题。
+onShareAppMessage(() => {
+  const current = course.value
+  return current
+    ? { title: `${current.name} · 天机学堂`, path: `/pages/course/detail?id=${encodeURIComponent(current.id)}` }
+    : { title: SHARE_FALLBACK_TITLE, path: '/pages/index' }
+})
+onShareTimeline(() => {
+  const current = course.value
+  return current
+    ? { title: `${current.name} · 天机学堂`, query: `id=${encodeURIComponent(current.id)}` }
+    : { title: SHARE_FALLBACK_TITLE }
+})
 </script>
 
 <template>

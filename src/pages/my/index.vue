@@ -256,6 +256,25 @@ onShow(refreshDashboard)
           <text class="flex-1">{{ item.label }}</text>
           <TjIcon name="right" :size="14" color="#a8adb5" />
         </button>
+
+        <!-- #ifdef MP-WEIXIN -->
+        <!--
+          微信客服：open-type="contact" 使用小程序后台配置的客服，无需前端 corpId。
+          上线前需在公众平台「功能 → 客服」绑定客服人员；未开通时微信会提示“客服功能未开启”。
+          H5 没有等价能力，不渲染该入口（见 docs/local-storage.md 的边界说明）。
+        -->
+        <button
+          class="min-h-100rpx w-full flex items-center gap-16rpx border-t border-border text-left t-28"
+          open-type="contact"
+          hover-class="bg-surface-2"
+        >
+          <view class="h-56rpx w-56rpx shrink-0 fx-ct rounded-16rpx bg-main-soft">
+            <TjIcon name="chat" :size="18" color="#b94735" />
+          </view>
+          <text class="flex-1">联系客服</text>
+          <TjIcon name="right" :size="14" color="#a8adb5" />
+        </button>
+        <!-- #endif -->
       </view>
 
       <!-- 退出：描边按钮，不用重色块 -->

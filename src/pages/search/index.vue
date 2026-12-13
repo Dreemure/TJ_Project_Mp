@@ -4,6 +4,7 @@ import { onReachBottom, onUnload } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { fetchCoursePage, fetchTrending } from '@/api/course'
 import CourseTile from '@/components/CourseTile.vue'
+import { getStorage, setStorage } from '@/utils/storage'
 
 const HISTORY_KEY = 'searchHistory'
 const HISTORY_LIMIT = 10
@@ -26,23 +27,14 @@ const hasMore = ref(false)
 let requestVersion = 0
 
 function readHistory(): string[] {
-  try {
-    const value: unknown = uni.getStorageSync(HISTORY_KEY)
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, HISTORY_LIMIT) : []
-  }
-  catch {
-    return []
-  }
+  const value = getStorage<unknown>(HISTORY_KEY)
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, HISTORY_LIMIT) : []
 }
 
 function saveHistory(words: string[]): void {
   history.value = words
-  try {
-    uni.setStorageSync(HISTORY_KEY, words)
-  }
-  catch {
-    // 存储不可用时仍保留当前页面的搜索记录。
-  }
+  // 存储不可用时仍保留当前页面的搜索记录（setStorage 内部已兜底，不抛异常）。
+  setStorage(HISTORY_KEY, words)
 }
 
 async function loadTrending(): Promise<void> {

@@ -151,12 +151,23 @@ DPoP 类签名（[RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html)）的�
 
 ## 三之二、token 存在哪、能被谁读走（如实说明）
 
-小程序端有**两个**令牌，都放在**同一处明文 Storage** 里：
+认证数据不再由 pinia 持久化插件整份落盘，统一经 `src/utils/storage.ts` 写入，只有两个键：
 
-| | 键 | 存放方式 | 有效期 |
+| | 键 | 内容 | 落盘有效期 |
 |:--|:--|:--|:--|
-| 访问令牌 | `mpToken`（另有 pinia persist 的 `user` 键） | `uni.setStorageSync`，**明文** | 30 分钟 |
-| refresh token | pinia persist 的 `user` 键（与 token 同一份 state） | 同上，**明文** | 30 天 |
+| 访问令牌 | `tj.auth.session` | `token` + `accessExpiresAt` | 30 分钟（随 refresh 续期） |
+| refresh token | `tj.auth.session` | `refreshToken` + `refreshExpiresAt` | 30 天 |
+| 用户资料 | `tj.auth.profile` | 仅 `id` / `name` / `icon` | 30 天兜底 |
+
+- **手机号、openId 不落盘**：`setUserInfo` 只写白名单字段，恢复时也逐字段白名单，
+  不把服务端返回的整个用户对象回填。
+- **登出 / 401 / 会话到期**统一走 `user.clear()` → `removeStorage`，同时删除资料键。
+- **旧版本键在启动时删除**：`mpToken` 和 pinia persist 的 `user` 键（含手机号、openId）
+  会被清理。旧 token 的过期时间未知，无法安全迁移，**升级后需要重新登录**。
+- **不做客户端加密**：H5 可以用 Web Crypto AES-GCM，但密钥若要自动解锁，只能放在
+  同一 Storage / IndexedDB，对拿到设备的人等同于明文；微信小程序没有 Web Crypto
+  和 Keychain。因此这里选择“敏感字段不落盘”，而不是“把钥匙和锁放在同一个柜子里”的
+  伪加密。封装 API、TTL 语义和两端边界见 [local-storage.md](local-storage.md)。
 
 ### 能被谁读走
 

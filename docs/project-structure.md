@@ -23,13 +23,14 @@ TJ_Project_Mp/
 │   │   ├── my/{index,profile}.vue
 │   │   └── search/index.vue
 │   ├── stores/
-│   │   └── user.ts             token（`mpToken`）、userInfo、isLoggedIn
+│   │   └── user.ts             token / refresh（`tj.auth.session`）、白名单 userInfo、isLoggedIn
 │   ├── utils/
 │   │   ├── request.ts          通用请求层（uni.request 封装）
+│   │   ├── storage.ts          本地存储封装（get/set/remove + TTL，见 local-storage.md）
 │   │   └── datetime.ts         dayjs 封装（duration / relativeTime / zh-cn）
 │   ├── static/                 静态资源
 │   ├── App.vue
-│   └── main.ts                 应用入口（装配 Pinia + 持久化插件，并引入 base.scss）
+│   └── main.ts                 应用入口（装配 Pinia，并引入 base.scss）
 ├── vite.config.ts              uni-helper 全家桶插件的装配处
 ├── uno.config.ts               原子类（**必须有 presets**，空的等于没配）
 ├── manifest.config.ts          应用清单（appid 等）

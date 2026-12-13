@@ -1,6 +1,7 @@
 import type { CourseCard } from '@/api/course'
 import type { LearningItem } from '@/api/learning'
 import type { UserInfo } from '@/stores/user'
+import { getStorage, setStorage } from '@/utils/storage'
 
 const PROFILE_KEY = 'tj.h5-preview.profile'
 const COURSES_KEY = 'tj.h5-preview.courses'
@@ -21,20 +22,37 @@ const exampleCourse: LearningItem = {
 }
 
 export function readPreviewProfile(): UserInfo {
-  return uni.getStorageSync(PROFILE_KEY) || { name: '演示学员' }
+  const saved = getStorage<unknown>(PROFILE_KEY)
+  if (!saved || typeof saved !== 'object')
+    return { name: '演示学员' }
+
+  // 预览数据也只认展示字段：旧数据/手工写入的 cellPhone、openId 不进入内存模型。
+  const candidate = saved as UserInfo
+  const profile: UserInfo = {}
+  if (typeof candidate.id === 'string' && candidate.id)
+    profile.id = candidate.id
+  if (typeof candidate.name === 'string' && candidate.name)
+    profile.name = candidate.name
+  if (typeof candidate.icon === 'string' && candidate.icon)
+    profile.icon = candidate.icon
+  return Object.keys(profile).length ? profile : { name: '演示学员' }
 }
 
 export function savePreviewProfile(profile: Pick<UserInfo, 'name' | 'icon'>): void {
   const current = readPreviewProfile()
-  uni.setStorageSync(PROFILE_KEY, {
-    ...current,
-    name: profile.name ?? current.name,
-    icon: profile.icon ?? current.icon,
-  })
+  const safe: Pick<UserInfo, 'id' | 'name' | 'icon'> = {}
+  if (current.id)
+    safe.id = current.id
+  if (profile.name ?? current.name)
+    safe.name = profile.name ?? current.name
+  if (profile.icon ?? current.icon)
+    safe.icon = profile.icon ?? current.icon
+  setStorage(PROFILE_KEY, safe)
 }
 
 export function readPreviewCourses(): LearningItem[] {
-  return uni.getStorageSync(COURSES_KEY) || [exampleCourse]
+  const saved = getStorage<LearningItem[]>(COURSES_KEY)
+  return Array.isArray(saved) ? saved : [exampleCourse]
 }
 
 export function enrollPreviewCourse(course: CourseCard): void {
@@ -55,5 +73,5 @@ export function enrollPreviewCourse(course: CourseCard): void {
     expireTime: null,
     expired: false,
   })
-  uni.setStorageSync(COURSES_KEY, courses)
+  setStorage(COURSES_KEY, courses)
 }

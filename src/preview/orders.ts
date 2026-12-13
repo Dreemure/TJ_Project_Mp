@@ -2,6 +2,7 @@ import type { CourseCard } from '@/api/course'
 import type { CreateOrderResult, OrderStatus, OrderView } from '@/api/order'
 import type { PageResult } from '@/api/types'
 import { ORDER_STATUS } from '@/api/order-status'
+import { getStorage, setStorage } from '@/utils/storage'
 import { enrollPreviewCourse, readPreviewCourses } from './account'
 import { isLocalH5Preview } from './mode'
 
@@ -15,8 +16,8 @@ interface SavedOrder {
 function readOrders(): SavedOrder[] {
   if (!isLocalH5Preview)
     return []
-  const saved: unknown = uni.getStorageSync(ORDERS_KEY)
-  return Array.isArray(saved) ? saved : []
+  const saved = getStorage<unknown>(ORDERS_KEY)
+  return Array.isArray(saved) ? saved as SavedOrder[] : []
 }
 
 export function listPreviewOrders(
@@ -89,7 +90,7 @@ export function createPreviewOrder(courses: CourseCard[]): CreateOrderResult {
 
   if (!needPay)
     courses.forEach(enrollPreviewCourse)
-  uni.setStorageSync(ORDERS_KEY, [{ order, courses }, ...orders])
+  setStorage(ORDERS_KEY, [{ order, courses }, ...orders])
   return { ...order, needPay }
 }
 
@@ -117,6 +118,6 @@ export function setPreviewOrderStatus(
     order.closeTime = now
   }
 
-  uni.setStorageSync(ORDERS_KEY, orders)
+  setStorage(ORDERS_KEY, orders)
   return order
 }

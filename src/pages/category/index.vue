@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { CategoryNode, CourseCard } from '@/api/course'
-import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app'
+import { onLoad, onPullDownRefresh, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { fetchCategoryTree, fetchCoursePage } from '@/api/course'
 import CourseTile from '@/components/CourseTile.vue'
 import TjEmpty from '@/components/TjEmpty.vue'
 import TjIcon from '@/components/TjIcon.vue'
 import TjSkeleton from '@/components/TjSkeleton.vue'
+
+const SHARE_TITLE = '天机学堂 · 课程分类'
 
 definePage({ style: { enablePullDownRefresh: true } })
 
@@ -145,6 +147,10 @@ onPullDownRefresh(async () => {
     uni.stopPullDownRefresh()
   }
 })
+
+// 仅微信小程序生效；分类页是 tab，分享路径固定为 tab 本身。
+onShareAppMessage(() => ({ title: SHARE_TITLE, path: '/pages/category/index' }))
+onShareTimeline(() => ({ title: SHARE_TITLE }))
 </script>
 
 <template>

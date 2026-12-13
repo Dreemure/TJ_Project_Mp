@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CategoryNode, CourseCard } from '@/api/course'
-import { onLoad, onPullDownRefresh, onReachBottom, onUnload } from '@dcloudio/uni-app'
+import { onLoad, onPullDownRefresh, onReachBottom, onShareAppMessage, onShareTimeline, onUnload } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { fetchCategoryTree, fetchCoursePage } from '@/api/course'
 import CourseTile from '@/components/CourseTile.vue'
@@ -160,6 +160,19 @@ onReachBottom(() => {
 onUnload(() => {
   requestVersion++
 })
+
+// 仅微信小程序生效；把当前分类带进分享路径，打开后就是同一筛选结果。
+onShareAppMessage(() => {
+  const categoryId = activeCategoryId.value
+  return {
+    title: `${filteredTitle.value} · 天机学堂`,
+    path: categoryId ? `/pages/course/list?categoryId=${encodeURIComponent(categoryId)}` : '/pages/course/list',
+  }
+})
+onShareTimeline(() => ({
+  title: `${filteredTitle.value} · 天机学堂`,
+  query: activeCategoryId.value ? `categoryId=${encodeURIComponent(activeCategoryId.value)}` : '',
+}))
 </script>
 
 <template>
