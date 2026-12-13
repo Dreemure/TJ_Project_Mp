@@ -33,7 +33,27 @@
 | 订单 | `pages/order/` | 确认订单、免费报名、微信支付、支付结果和订单管理 |
 | 学习 | `pages/learning/` | 学习进度、课程目录、试看与断点续播 |
 | 登录 | `pages/login/index` | **微信一键登录** + **手机号一键登录**（`open-type="getPhoneNumber"`） |
-| 我的 | `pages/my/` | 订单及学习概览、课程收藏、个人资料 |
+| 我的 | `pages/my/` | 订单及学习概览、课程收藏、个人资料、联系客服（微信小程序） |
+| 分享 | 首页、分类、课程列表/详情 | 微信小程序分享给好友 / 朋友圈；H5 用浏览器自身分享 |
+
+## 目录结构
+
+```text
+src/
+├── api/          # 请求层与 BFF 接口封装
+├── assets/       # 需要参与构建的图片/样式
+├── components/   # 跨页面通用组件
+├── config/       # 环境选择与常量（BFF 地址集中在这里）
+├── pages/        # 文件路由页面，构建时生成 pages.json
+├── preview/      # 预览相关页面/组件
+├── static/       # 原样拷贝的静态资源
+├── stores/       # Pinia 状态
+├── types/        # 类型声明
+└── utils/        # 工具函数
+docs/             # 启动、安全、目录结构等专题文档
+test/             # 请求层检查脚本（pnpm test）
+public/           # 不经过构建的公共资源
+```
 
 ## 快速开始
 
@@ -51,6 +71,15 @@ H5 本地模式可直接体验全部页面。课程目录和搜索使用 BFF 数
 
 用微信开发者工具打开 `dist/build/mp-weixin`。
 ⚠️ 开发者工具需**已登录**（否则报 `errcode=41001`）；`appid` 是占位值，真机预览需换成你自己的。
+
+分享、朋友圈、客服按钮只在微信小程序端生效；H5 没有等价的原生入口。
+
+已知未接（受外部配置限制，未编造）：
+
+- **订阅消息**：需要微信公众平台申请模板 id 并由后端下发，当前在
+  `src/pages/order/result.vue` 留 TODO，不静默请求授权；
+- **微信支付端到端**：需要商户号与正式证书，当前保留原支付流程；
+- **购物车 → 确认订单**：跳转参数（`ids`、`source=cart`）已串联，可用 H5 本地模式走通。
 
 ## 接口与后端
 
@@ -77,20 +106,50 @@ H5 本地模式可直接体验全部页面。课程目录和搜索使用 BFF 数
 完整论证（含平台限制的直接证据与替代方案）见
 [`docs/miniprogram-security.md`](docs/miniprogram-security.md)。
 
+认证数据统一走 `src/utils/storage.ts`（带 TTL），只落盘 token/refresh token 与
+`id/name/icon`；手机号、openId **不落盘**，旧明文键启动时清理。客户端不做加密，
+原因与两端边界见 [`docs/local-storage.md`](docs/local-storage.md)。
+
 ## 文档
 
 - [`docs/uni-helper-getting-started.md`](docs/uni-helper-getting-started.md) —— **跑起来 + 踩坑**
 - [`docs/miniprogram-security.md`](docs/miniprogram-security.md) —— 安全边界
+- [`docs/local-storage.md`](docs/local-storage.md) —— 本地存储、TTL 与 token 落盘边界
 - [`docs/project-structure.md`](docs/project-structure.md) —— 目录结构与请求层
 - [`docs/README.md`](docs/README.md) —— 文档索引
+
+## 环境变量
+
+只列变量名、默认值与用途，不包含任何真实密钥。
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `VITE_API_HOST` | `development`/`test` 为 `http://127.0.0.1:8080`；`production` 为 `https://mp-api.example.com`；H5 本地 `.env.h5-local` 设为 `/` | 构建期覆盖 BFF 地址，末尾斜杠会被去掉；H5 本地走同源 `/api` 代理 |
+
+> 微信小程序发布时，`VITE_API_HOST` 必须是微信后台已配置的 HTTPS 合法域名。真机联调请填设备可访问的局域网地址。
 
 ## 验证命令
 
 ```powershell
 pnpm run type-check    # vue-tsc --noEmit
 pnpm run lint          # eslint .
+pnpm test              # 请求层检查脚本（node test/run-request-check.mjs）
 node_modules\.bin\uni.cmd build -p mp-weixin
 node_modules\.bin\uni.cmd build -p h5
 ```
 
+CI：`.github/workflows/ci.yaml` 会执行类型检查、lint 与构建；本地命令以上面的为准。
+
 > **只跑 lint 不够**：模板里的类型错误 lint 查不出来，`type-check` 必须一起跑。
+
+## 许可
+
+本项目采用 [MIT License](LICENSE) 开源。
+
+Copyright (c) 2026 TJ Project contributors
+
+本项目最初用于学习与技术研究，部分业务场景复刻自黑马程序员「天机学堂」课程项目；第三方依赖、课程素材与商标仍归各自权利人所有。
+
+## 漏洞报告
+
+漏洞报告方式与支持版本见 [SECURITY.md](SECURITY.md)。

@@ -19,3 +19,11 @@ dist
 *.njsproj
 *.sln
 *.sw?
+
+# ---------- 开源发布补充 ----------
+.env
+.env.local
+.env.*.local
+target/
+*.pem
+*.key
