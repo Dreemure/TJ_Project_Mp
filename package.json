@@ -44,7 +44,7 @@
     "statuses-es": "^2.0.6",
     "unocss": "^66.9.2",
     "uview-pro": "^0.5.17",
-    "vue": "3.4.21",
+    "vue": "3.5.47",
     "vue-router": "4.5.1"
   },
   "devDependencies": {
@@ -66,7 +66,7 @@
     "@uni-helper/vite-plugin-uni-pages": "^0.3.24",
     "@uni-helper/vite-plugin-uni-platform": "^0.0.5",
     "@uni-ku/root": "^1.4.1",
-    "@vue/runtime-core": "3.4.21",
+    "@vue/runtime-core": "3.5.47",
     "@vue/tsconfig": "^0.9.1",
     "eslint": "^10.2.1",
     "miniprogram-api-typings": "^5.1.2",
