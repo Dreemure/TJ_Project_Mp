@@ -19,10 +19,6 @@
 | 时间 | **dayjs**（含 `duration` / `relativeTime` 插件） |
 | 工程化 | ESLint 10（`@uni-helper/eslint-config`）、`vue-tsc`、Vitest |
 
-> ⚠️ **没有** PrimeVue / GSAP / vue-hooks-plus / Httptransport / SHA3 / ECDSA。
-> 前三个是**用户端（Protal）**与**管理端（Admin）**的技术栈，后三个已随死代码清理删除。
-> 本表的这份说明是刻意写的 —— `README` 早期版本曾把用户端的技术栈错抄到这里。
-
 ## 功能模块
 
 | 模块 | 页面 | 说明 |
