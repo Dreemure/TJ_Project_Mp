@@ -7,19 +7,29 @@ import { useUserStore } from '@/stores/user'
 
 const user = useUserStore()
 const maxNicknameLength = 20
+const emailPattern = /^[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/
 const originalName = ref(user.userInfo?.name ?? '')
 const nickname = ref(originalName.value)
+const originalEmail = ref(user.userInfo?.email ?? '')
+const email = ref(originalEmail.value)
 const loading = ref(false)
 const saving = ref(false)
+const unbindingEmail = ref(false)
 const avatarFailed = ref(false)
 const errorMessage = ref('')
 const trimmedName = computed(() => nickname.value.trim())
+const trimmedEmail = computed(() => email.value.trim())
+const hasBoundEmail = computed(() => originalEmail.value.trim().length > 0)
+const isDirty = computed(
+  () => trimmedName.value !== originalName.value || trimmedEmail.value !== originalEmail.value,
+)
 const canSave = computed(() => user.canViewAccount
   && !loading.value
   && !saving.value
+  && !unbindingEmail.value
   && trimmedName.value.length > 0
   && trimmedName.value.length <= maxNicknameLength
-  && trimmedName.value !== originalName.value)
+  && isDirty.value)
 
 async function loadProfile(): Promise<void> {
   if (!user.canViewAccount)
@@ -31,6 +41,8 @@ async function loadProfile(): Promise<void> {
     user.setUserInfo(profile)
     originalName.value = profile.name ?? ''
     nickname.value = originalName.value
+    originalEmail.value = profile.email ?? ''
+    email.value = originalEmail.value
     avatarFailed.value = false
   }
   catch (error) {
@@ -46,13 +58,26 @@ async function saveProfile(): Promise<void> {
     return
 
   const name = trimmedName.value
+  const nextEmail = trimmedEmail.value
+  if (nextEmail && !emailPattern.test(nextEmail)) {
+    errorMessage.value = '邮箱格式不正确'
+    return
+  }
+
   saving.value = true
   errorMessage.value = ''
   try {
-    await updateUser({ name })
-    user.setUserInfo({ ...user.userInfo, name })
+    const payload: { name?: string, email?: string } = {}
+    if (name !== originalName.value)
+      payload.name = name
+    if (nextEmail !== originalEmail.value)
+      payload.email = nextEmail
+    await updateUser(payload)
+    user.setUserInfo({ ...user.userInfo, name, email: nextEmail || undefined })
     originalName.value = name
     nickname.value = name
+    originalEmail.value = nextEmail
+    email.value = nextEmail
     uni.showToast({ title: '已保存', icon: 'success' })
   }
   catch (error) {
@@ -60,6 +85,26 @@ async function saveProfile(): Promise<void> {
   }
   finally {
     saving.value = false
+  }
+}
+
+async function handleUnbindEmail(): Promise<void> {
+  if (!hasBoundEmail.value || unbindingEmail.value || saving.value)
+    return
+  unbindingEmail.value = true
+  errorMessage.value = ''
+  try {
+    await updateUser({ email: '' })
+    user.setUserInfo({ ...user.userInfo, email: undefined })
+    originalEmail.value = ''
+    email.value = ''
+    uni.showToast({ title: '邮箱已解绑', icon: 'success' })
+  }
+  catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '解绑失败，请重试'
+  }
+  finally {
+    unbindingEmail.value = false
   }
 }
 
@@ -103,6 +148,25 @@ onLoad(loadProfile)
           <view class="min-h-98rpx flex items-center gap-18rpx border-t border-border">
             <text class="w-112rpx shrink-0 t-28 t-bold">手机号</text>
             <text class="t-28 text-ink-2">{{ user.userInfo?.cellPhone || '未绑定' }}</text>
+          </view>
+          <view class="min-h-98rpx flex items-center gap-18rpx border-t border-border">
+            <text class="w-112rpx shrink-0 t-28 t-bold">邮箱</text>
+            <input
+              v-model="email"
+              class="min-w-0 flex-1 t-28"
+              :disabled="loading || saving || unbindingEmail"
+              :maxlength="128"
+              placeholder="未绑定，可输入邮箱保存"
+              confirm-type="done"
+              @confirm="saveProfile"
+            >
+            <text
+              v-if="hasBoundEmail"
+              class="shrink-0 t-24 text-danger"
+              @click="handleUnbindEmail"
+            >
+              {{ unbindingEmail ? '解绑中…' : '解绑' }}
+            </text>
           </view>
         </view>
         <text v-if="errorMessage" class="t-24 text-danger">{{ errorMessage }}</text>

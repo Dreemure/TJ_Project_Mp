@@ -30,6 +30,7 @@ export function toUserInfo(account: MpAccount): UserInfo {
     name: account.name ?? undefined,
     icon: account.icon ?? undefined,
     cellPhone: account.cellPhone ?? undefined,
+    email: account.email ?? undefined,
     openId: account.openid ?? undefined,
   }
 }

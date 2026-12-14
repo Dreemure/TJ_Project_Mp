@@ -29,6 +29,8 @@ export interface UserInfo {
   icon?: string
   /** 手机号 */
   cellPhone?: string
+  /** 邮箱（仅内存态，不落本地 Storage） */
+  email?: string
   /**
    * 用户在本小程序下的 openid。
    *
