@@ -105,7 +105,12 @@ function copyOrderId(): void {
     <NavBar title="订单详情" />
     <view class="mx-auto max-w-36rem px-28rpx pt-24rpx">
       <SignInRequired v-if="!user.canViewAccount" message="登录后可查看订单详情" />
-      <view v-else-if="loading || (!order && !errorMessage)" class="rounded-24rpx bg-surface px-26rpx py-20rpx">
+      <view v-else-if="!order && !errorMessage" class="rounded-24rpx bg-surface px-26rpx py-20rpx">
+        <!--
+          仅在尚无订单数据且未报错时展示整页载入态（涵盖首次进页与失败后点“重新加载”）：
+          已有 order 时，onShow 切回前台或取消订单后触发 loadOrder() 会直接静默刷新，
+          不再把整页内容切回 Loading 导致闪屏。
+        -->
         <TjLoading variant="page" text="正在加载订单…" />
       </view>
       <view v-else-if="errorMessage || !order" class="rounded-24rpx bg-surface px-26rpx py-56rpx text-center">
