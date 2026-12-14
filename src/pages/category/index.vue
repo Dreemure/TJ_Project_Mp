@@ -6,6 +6,7 @@ import { fetchCategoryTree, fetchCoursePage } from '@/api/course'
 import CourseTile from '@/components/CourseTile.vue'
 import TjEmpty from '@/components/TjEmpty.vue'
 import TjIcon from '@/components/TjIcon.vue'
+import TjLoading from '@/components/TjLoading.vue'
 import TjSkeleton from '@/components/TjSkeleton.vue'
 
 const SHARE_TITLE = '天机学堂 · 课程分类'
@@ -188,7 +189,9 @@ onShareTimeline(() => ({ title: SHARE_TITLE }))
             <TjIcon :name="rootIcon(item.name)" :size="14" :color="railIconColor(item.id === rootId)" />
             <text class="rail__label">{{ item.name }}</text>
           </button>
-          <text v-if="categoriesLoading" class="rail__hint">加载中…</text>
+          <view v-if="categoriesLoading" class="rail__hint">
+            <TjLoading variant="inline" size="sm" text="加载中" />
+          </view>
           <button v-else-if="categoryError" class="rail__retry" @click="loadCategories">
             重试分类
           </button>

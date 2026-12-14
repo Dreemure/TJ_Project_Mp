@@ -5,6 +5,7 @@ import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 import { fetchCourseDetail, formatDuration } from '@/api/course'
 import { fetchCourseProgress, fetchPlaybackUrl, saveSectionProgress } from '@/api/learning'
+import TjLoading from '@/components/TjLoading.vue'
 import { readPreviewCourses } from '@/preview/account'
 import { isLocalH5Preview } from '@/preview/mode'
 import { useUserStore } from '@/stores/user'
@@ -243,9 +244,12 @@ function sectionStatus(section: CatalogueNode): string {
   <view class="page">
     <NavBar title="课程学习" back-fallback="/pages/learning/index" />
 
-    <view v-if="courseLoading || courseError" class="mx-24rpx my-28rpx rounded-20rpx bg-surface p-40rpx text-center">
-      <text class="block text-ink-2">{{ courseLoading ? '正在加载课程目录…' : courseError }}</text>
-      <button v-if="courseError && courseId" class="mx-auto mt-24rpx btn-main w-200rpx" @click="loadCourse">
+    <view v-if="courseLoading" class="mx-24rpx my-28rpx rounded-20rpx bg-surface">
+      <TjLoading variant="page" text="正在加载课程目录…" subtext="准备学习进度与章节列表" />
+    </view>
+    <view v-else-if="courseError" class="mx-24rpx my-28rpx rounded-20rpx bg-surface p-40rpx text-center">
+      <text class="block text-ink-2">{{ courseError }}</text>
+      <button v-if="courseId" class="mx-auto mt-24rpx btn-main w-200rpx" @click="loadCourse">
         重新加载
       </button>
     </view>
@@ -269,28 +273,30 @@ function sectionStatus(section: CatalogueNode): string {
         />
       </view>
       <view v-else class="min-h-360rpx fx-ct flex-col gap-20rpx bg-[#192936] px-40rpx py-48rpx text-center text-white">
-        <u-icon v-if="!playerLoading" :name="locked && !isLocalH5Preview ? 'lock' : 'play-circle'" color="#ced9df" size="38" />
-        <text v-if="playerLoading">正在获取播放地址…</text>
-        <text v-else-if="!current">这门课程暂时没有目录</text>
-        <text v-else-if="current.type !== VIDEO_TYPE">请在网页端学习中心完成此练习</text>
-        <text v-else-if="isLocalH5Preview">本地预览可查看课程目录，视频请在微信小程序登录后播放</text>
-        <template v-else-if="locked">
-          <text>报名后即可学习此小节</text>
-          <button class="btn-accent min-w-220rpx px-28rpx" @click="goCourseDetail">
-            查看报名
-          </button>
-        </template>
-        <template v-else-if="!userStore.isLoggedIn">
-          <text>登录后即可试看</text>
-          <button class="btn-main min-w-220rpx px-28rpx" @click="goLogin">
-            前往登录
-          </button>
-        </template>
-        <template v-else-if="playerError">
-          <text>{{ playerError }}</text>
-          <button class="btn-main min-w-220rpx px-28rpx" @click="reloadVideo">
-            重试播放
-          </button>
+        <TjLoading v-if="playerLoading" variant="inline" theme="dark" text="正在获取播放地址…" />
+        <template v-else>
+          <u-icon :name="locked && !isLocalH5Preview ? 'lock' : 'play-circle'" color="#ced9df" size="38" />
+          <text v-if="!current">这门课程暂时没有目录</text>
+          <text v-else-if="current.type !== VIDEO_TYPE">请在网页端学习中心完成此练习</text>
+          <text v-else-if="isLocalH5Preview">本地预览可查看课程目录，视频请在微信小程序登录后播放</text>
+          <template v-else-if="locked">
+            <text>报名后即可学习此小节</text>
+            <button class="btn-accent min-w-220rpx px-28rpx" @click="goCourseDetail">
+              查看报名
+            </button>
+          </template>
+          <template v-else-if="!userStore.isLoggedIn">
+            <text>登录后即可试看</text>
+            <button class="btn-main min-w-220rpx px-28rpx" @click="goLogin">
+              前往登录
+            </button>
+          </template>
+          <template v-else-if="playerError">
+            <text>{{ playerError }}</text>
+            <button class="btn-main min-w-220rpx px-28rpx" @click="reloadVideo">
+              重试播放
+            </button>
+          </template>
         </template>
       </view>
 

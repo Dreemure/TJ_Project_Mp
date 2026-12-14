@@ -4,6 +4,7 @@ import { onReachBottom, onUnload } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import { fetchCoursePage, fetchTrending } from '@/api/course'
 import CourseTile from '@/components/CourseTile.vue'
+import TjLoading from '@/components/TjLoading.vue'
 import { getStorage, setStorage } from '@/utils/storage'
 
 const HISTORY_KEY = 'searchHistory'
@@ -201,7 +202,7 @@ void loadTrending()
 
         <view class="card-pad">
           <text class="mb-20rpx block text-ink t-30 t-bold">热门搜索</text>
-          <text v-if="trendingLoading" class="text-ink-2 t-26">正在加载热门词…</text>
+          <TjLoading v-if="trendingLoading" variant="inline" text="正在加载热门词…" />
           <button v-else-if="trendingFailed" class="min-h-56rpx text-main t-26" @click="loadTrending">
             重新加载热门词
           </button>
@@ -228,13 +229,15 @@ void loadTrending()
         <view v-if="results.length" class="grid grid-cols-2 gap-18rpx">
           <CourseTile v-for="course in results" :key="course.id" :course="course" />
         </view>
+        <view v-else-if="loading" class="card-pad">
+          <TjLoading variant="page" text="正在搜索课程…" :subtext="`关键词：${submitted}`" />
+        </view>
         <view v-else class="card-pad fx-col items-center py-58rpx text-center">
-          <u-icon v-if="!loading" name="search" size="54" color="#b94735" />
+          <u-icon name="search" size="54" color="#b94735" />
           <text class="mt-14rpx break-words text-ink t-28 t-bold">
-            {{ loading ? '正在搜索…' : failed ? '搜索失败，请重试' : `没有找到“${submitted}”相关课程` }}
+            {{ failed ? '搜索失败，请重试' : `没有找到“${submitted}”相关课程` }}
           </text>
           <button
-            v-if="!loading"
             class="mt-24rpx min-h-68rpx rounded-36rpx bg-main-soft px-28rpx text-main t-26 t-bold"
             @click="failed ? loadMore() : clearInput()"
           >

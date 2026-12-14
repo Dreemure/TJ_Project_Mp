@@ -5,6 +5,7 @@ import { ref } from 'vue'
 import { listFavorites, setFavorite } from '@/api/favorites'
 import CourseCover from '@/components/CourseCover.vue'
 import SignInRequired from '@/components/SignInRequired.vue'
+import TjLoading from '@/components/TjLoading.vue'
 import { useUserStore } from '@/stores/user'
 
 const user = useUserStore()
@@ -89,8 +90,8 @@ onReachBottom(() => {
             取消收藏
           </button>
         </view>
-        <view v-if="loading" class="card-pad t-26 text-ink-2">
-          正在加载…
+        <view v-if="loading" class="card-pad">
+          <TjLoading :variant="items.length ? 'inline' : 'page'" text="正在加载收藏课程…" />
         </view>
         <view v-else-if="failed" class="card-pad fx-between">
           <text class="t-26 text-ink-2">收藏加载失败</text>

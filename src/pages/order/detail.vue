@@ -6,6 +6,7 @@ import { cancelOrder, fetchOrder, formatOrderAmount, isCompletedOrder, ORDER_STA
 import NavBar from '@/components/NavBar.vue'
 import OrderCourseRow from '@/components/OrderCourseRow.vue'
 import SignInRequired from '@/components/SignInRequired.vue'
+import TjLoading from '@/components/TjLoading.vue'
 import { isLocalH5Preview } from '@/preview/mode'
 import { useUserStore } from '@/stores/user'
 import { formatTime } from '@/utils/datetime'
@@ -104,8 +105,11 @@ function copyOrderId(): void {
     <NavBar title="订单详情" />
     <view class="mx-auto max-w-36rem px-28rpx pt-24rpx">
       <SignInRequired v-if="!user.canViewAccount" message="登录后可查看订单详情" />
+      <view v-else-if="loading || (!order && !errorMessage)" class="rounded-24rpx bg-surface px-26rpx py-20rpx">
+        <TjLoading variant="page" text="正在加载订单…" />
+      </view>
       <view v-else-if="errorMessage || !order" class="rounded-24rpx bg-surface px-26rpx py-56rpx text-center">
-        <text class="block text-28rpx text-ink-2">{{ errorMessage || '正在加载订单…' }}</text>
+        <text class="block text-28rpx text-ink-2">{{ errorMessage || '订单信息暂不可用' }}</text>
         <button
           v-if="errorMessage && id"
           class="mx-auto mt-18rpx w-fit rounded-full bg-surface-2 px-28rpx text-26rpx text-ink"

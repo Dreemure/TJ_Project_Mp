@@ -6,6 +6,7 @@ import { fetchOrders, formatOrderAmount, ORDER_STATUS, orderStatusLabel, parseOr
 import NavBar from '@/components/NavBar.vue'
 import OrderCourseRow from '@/components/OrderCourseRow.vue'
 import SignInRequired from '@/components/SignInRequired.vue'
+import TjLoading from '@/components/TjLoading.vue'
 import { isLocalH5Preview } from '@/preview/mode'
 import { useUserStore } from '@/stores/user'
 import { formatTime } from '@/utils/datetime'
@@ -161,8 +162,8 @@ function browseCourses(): void {
           </view>
         </view>
 
-        <view v-if="loading" class="py-28rpx text-center text-26rpx text-ink-2">
-          正在加载订单…
+        <view v-if="loading" :class="orders.length ? 'py-20rpx text-center' : 'rounded-24rpx bg-surface'">
+          <TjLoading :variant="orders.length ? 'inline' : 'page'" text="正在加载订单…" />
         </view>
         <view v-else-if="errorMessage" class="py-28rpx text-center">
           <text class="mb-14rpx block text-26rpx text-ink-2">{{ errorMessage }}</text>

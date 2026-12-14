@@ -7,6 +7,7 @@ import { courseIdsFromCheckout, formatOrderAmount, submitCourseOrder } from '@/a
 import NavBar from '@/components/NavBar.vue'
 import OrderCourseRow from '@/components/OrderCourseRow.vue'
 import SignInRequired from '@/components/SignInRequired.vue'
+import TjLoading from '@/components/TjLoading.vue'
 import { readPreviewCourses } from '@/preview/account'
 import { isLocalH5Preview } from '@/preview/mode'
 import { useCartStore } from '@/stores/cart'
@@ -106,10 +107,14 @@ async function submit(): Promise<void> {
     <view class="mx-auto max-w-36rem px-28rpx pt-24rpx">
       <SignInRequired v-if="!user.canViewAccount" message="登录后即可提交课程订单" />
 
-      <view v-else-if="loading || loadError" class="card-pad text-center">
-        <text class="my-20rpx block text-ink-2">{{ loading ? '正在核对课程…' : loadError }}</text>
+      <view v-else-if="loading" class="card-pad">
+        <TjLoading variant="page" text="正在核对课程…" subtext="确认价格与订单信息" />
+      </view>
+
+      <view v-else-if="loadError" class="card-pad text-center">
+        <text class="my-20rpx block text-ink-2">{{ loadError }}</text>
         <button
-          v-if="loadError && courseIds.length"
+          v-if="courseIds.length"
           class="mx-auto my-20rpx rounded-full bg-surface-2 px-35rpx py-5rpx text-ink font-600"
           @click="loadCourses"
         >

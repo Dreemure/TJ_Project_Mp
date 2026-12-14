@@ -33,7 +33,7 @@ const emit = defineEmits<{
   </view>
 </template>
 
-<style scoped>
+<style scoped lang="scss">
 .tj-empty {
   display: flex;
   flex-direction: column;

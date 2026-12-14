@@ -16,6 +16,7 @@ declare module 'vue' {
     SkeletonCourseDetail: typeof import('./src/components/SkeletonCourseDetail.vue')['default']
     TjEmpty: typeof import('./src/components/TjEmpty.vue')['default']
     TjIcon: typeof import('./src/components/TjIcon.vue')['default']
+    TjLoading: typeof import('./src/components/TjLoading.vue')['default']
     TjSkeleton: typeof import('./src/components/TjSkeleton.vue')['default']
     UIcon: typeof import('uview-pro/components/u-icon/u-icon.vue')['default']
   }

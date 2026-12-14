@@ -7,7 +7,7 @@ import { useUserStore } from '@/stores/user'
 
 const user = useUserStore()
 const maxNicknameLength = 20
-const emailPattern = /^[a-zA-Z0-9_-]+@[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)+$/
+const emailPattern = /^[\w-]+@[\w-]+(?:\.[\w-]+)+$/
 const originalName = ref(user.userInfo?.name ?? '')
 const nickname = ref(originalName.value)
 const originalEmail = ref(user.userInfo?.email ?? '')
