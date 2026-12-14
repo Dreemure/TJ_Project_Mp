@@ -56,7 +56,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # 本工作流不推送任何东西，不把 token 留在 .git/config 里
           persist-credentials: false
@@ -79,7 +79,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
@@ -141,7 +141,7 @@ jobs:
     # ⚠️ 这里**故意不再用 `continue-on-error`** —— 见下面「pnpm audit」步骤上方的说明。
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
